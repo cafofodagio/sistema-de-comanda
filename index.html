@@ -271,6 +271,7 @@
   <div class="userbar hidden" id="userbar">
     <div class="userchip">Olá, <b id="user-name"></b><span class="role-tag" id="user-role"></span></div>
     <button class="btn-ghost" id="btn-sound">Som: ON</button>
+    <button class="btn-ghost" id="btn-sound-test">Testar som</button>
     <button class="btn-ghost" id="btn-logout">Sair</button>
   </div>
 </header>
@@ -1493,21 +1494,22 @@ function playTone(freq, start, dur) {
   if (!audioCtx) return;
   const o = audioCtx.createOscillator();
   const g = audioCtx.createGain();
-  o.type = 'sine'; o.frequency.value = freq;
+  o.type = 'square'; o.frequency.value = freq;
   g.gain.setValueAtTime(0.0001, audioCtx.currentTime + start);
-  g.gain.exponentialRampToValueAtTime(0.25, audioCtx.currentTime + start + 0.02);
+  g.gain.exponentialRampToValueAtTime(0.9, audioCtx.currentTime + start + 0.02);
   g.gain.exponentialRampToValueAtTime(0.0001, audioCtx.currentTime + start + dur);
   o.connect(g).connect(audioCtx.destination);
   o.start(audioCtx.currentTime + start);
   o.stop(audioCtx.currentTime + start + dur + 0.05);
 }
-function playSound(kind) {
-  if (!soundOn) return;
+function playSound(kind, force) {
+  if (!soundOn && !force) return;
   ensureAudio();
   if (!audioCtx) return;
   try {
-    if (kind === 'new') { playTone(880, 0, 0.18); playTone(1174, 0.2, 0.25); }
-    else if (kind === 'ready') { playTone(1046, 0, 0.15); playTone(1318, 0.17, 0.25); }
+    if (navigator.vibrate) navigator.vibrate(kind === 'new' ? [300, 100, 300, 100, 300] : [250, 100, 250]);
+    if (kind === 'new') { playTone(1174, 0, 0.25); playTone(1174, 0.35, 0.25); playTone(1174, 0.7, 0.3); }
+    else if (kind === 'ready') { playTone(1568, 0, 0.2); playTone(1568, 0.3, 0.25); }
   } catch (e) { /* ignora */ }
 }
 function updateSoundBtn() { const b = $('btn-sound'); if (b) b.textContent = soundOn ? 'Som: ON' : 'Som: OFF'; }
@@ -1564,6 +1566,7 @@ $('btn-sound').addEventListener('click', () => {
   updateSoundBtn();
   if (soundOn) playSound('new');
 });
+$('btn-sound-test').addEventListener('click', () => { playSound('new', true); });
 $('btn-new-comanda').addEventListener('click', () => { resetNewComanda(); showView('view-new-comanda'); });
 $('comanda-day').addEventListener('change', (e) => { comandaDayFilter = e.target.value; loadComandas(); });
 $('rep-period').querySelectorAll('button').forEach((b) => b.addEventListener('click', () => {
