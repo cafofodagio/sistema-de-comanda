@@ -1,8 +1,12 @@
-// Service worker do Sistema de Comanda — Bar do Firma. Versão 3.
+// Service worker do Sistema de Comanda — Bar do Firma. Versão 4.
 // Recebe as notificações push (pedido novo / pedido pronto) e mostra o
 // aviso no aparelho mesmo com o aplicativo fechado ou em segundo plano.
 // Diagnóstico: quando um push chega ao navegador, registra o recebimento
 // na tabela push_log do Supabase, para saber se o push chegou ao aparelho.
+// skipWaiting + clients.claim: a versão nova assume o controle na hora,
+// sem precisar fechar todas as abas.
+self.addEventListener('install', (event) => { self.skipWaiting(); });
+self.addEventListener('activate', (event) => { event.waitUntil(self.clients.claim()); });
 const SUPABASE_URL = 'https://imfmpildgkhfzmaptbii.supabase.co';
 const SUPABASE_ANON_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImltZm1waWxkZ2toZnptYXB0YmlpIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTY4NjQ1MjAsImV4cCI6MjExMjQ0MDUyMH0.U7JVVdlcjEhXz91nxvI3SrZP-OyyqVOxVWRDTtbe-e4';
 self.addEventListener('push', (event) => {
