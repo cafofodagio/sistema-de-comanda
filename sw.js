@@ -1,21 +1,38 @@
-// Service worker do Sistema de Comanda — Bar do Firma. Versão 2.
+// Service worker do Sistema de Comanda — Bar do Firma. Versão 3.
 // Recebe as notificações push (pedido novo / pedido pronto) e mostra o
 // aviso no aparelho mesmo com o aplicativo fechado ou em segundo plano.
+// Diagnóstico: quando um push chega ao navegador, registra o recebimento
+// na tabela push_log do Supabase, para saber se o push chegou ao aparelho.
+const SUPABASE_URL = 'https://imfmpildgkhfzmaptbii.supabase.co';
+const SUPABASE_ANON_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImltZm1waWxkZ2toZnptYXB0YmlpIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTY4NjQ1MjAsImV4cCI6MjExMjQ0MDUyMH0.U7JVVdlcjEhXz91nxvI3SrZP-OyyqVOxVWRDTtbe-e4';
 self.addEventListener('push', (event) => {
   let data = {};
   try { data = event.data ? event.data.json() : {}; } catch (e) { /* sem dados */ }
   const title = data.title || 'Bar do Firma';
   const body = data.body || 'Novo pedido';
   const tag = data.tag || ('comanda-' + Date.now());
-  event.waitUntil(
-    self.registration.showNotification(title, {
+  event.waitUntil((async () => {
+    try {
+      const sub = await self.registration.pushManager.getSubscription();
+      await fetch(SUPABASE_URL + '/rest/v1/push_log', {
+        method: 'POST',
+        headers: {
+          'apikey': SUPABASE_ANON_KEY,
+          'Authorization': 'Bearer ' + SUPABASE_ANON_KEY,
+          'Content-Type': 'application/json',
+          'Prefer': 'return=minimal'
+        },
+        body: JSON.stringify({ endpoint: sub ? sub.endpoint.slice(-12) : 'sem-inscricao', title: title })
+      });
+    } catch (e) { /* log falhou, segue para mostrar a notificação */ }
+    return self.registration.showNotification(title, {
       body,
       tag,
       vibrate: [300, 100, 300, 100, 300],
       requireInteraction: false,
       silent: false
-    })
-  );
+    });
+  })());
 });
 
 self.addEventListener('notificationclick', (event) => {
