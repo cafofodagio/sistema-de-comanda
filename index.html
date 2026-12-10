@@ -228,6 +228,14 @@
   .history-item{display:flex; justify-content:space-between; gap:10px; padding:10px 0; border-bottom:1px solid var(--border); font-size:14px;}
   .history-item:last-child{border-bottom:none;}
 
+  /* ---------- Seletor de período (relatórios) ---------- */
+  .seg{display:flex; gap:8px; margin-bottom:14px;}
+  .seg button{
+    flex:1; padding:10px 6px; border-radius:10px; border:1px solid var(--border);
+    background:var(--panel2); color:var(--text); font-weight:700; font-size:13px; cursor:pointer;
+  }
+  .seg button.selected{background:var(--amber); color:#1a110a; border-color:var(--amber);}
+
   /* ---------- Toast ---------- */
   #toast{
     position:fixed; left:50%; bottom:96px; transform:translateX(-50%) translateY(20px);
@@ -308,6 +316,12 @@
       <h2>Comandas</h2>
       <button class="btn" id="btn-new-comanda">+ Nova comanda</button>
     </div>
+    <div class="row mt8">
+      <div class="grow">
+        <label for="comanda-day">Dia de trabalho</label>
+        <select id="comanda-day"></select>
+      </div>
+    </div>
     <div id="comandas-list"></div>
   </section>
 
@@ -387,8 +401,50 @@
       <div id="day-summary"></div>
     </div>
     <div class="card">
+      <h3 style="margin-top:0;">Fechar o dia</h3>
+      <p class="muted">Comandas ainda abertas no dia de trabalho de hoje. Toque numa para abrir e fechar a conta.</p>
+      <div id="open-today-list"></div>
+    </div>
+    <div class="card">
       <h3 style="margin-top:0;">Histórico (30 dias)</h3>
       <div id="history-list"></div>
+    </div>
+  </section>
+
+  <!-- Relatórios (administrador) -->
+  <section id="view-relatorios" class="hidden">
+    <h2>Relatórios</h2>
+    <div class="card">
+      <div class="seg" id="rep-period">
+        <button data-period="hoje" class="selected">Hoje</button>
+        <button data-period="7d">Últimos 7 dias</button>
+        <button data-period="30d">Últimos 30 dias</button>
+      </div>
+      <div id="rep-summary"></div>
+    </div>
+    <div class="card">
+      <h3 style="margin-top:0;">Itens consumidos por tipo</h3>
+      <div id="rep-by-type"></div>
+    </div>
+    <div class="card">
+      <h3 style="margin-top:0;">Itens consumidos por grupo</h3>
+      <div id="rep-by-group"></div>
+    </div>
+    <div class="card">
+      <h3 style="margin-top:0;">Mais vendidos</h3>
+      <div id="rep-top"></div>
+    </div>
+    <div class="card">
+      <h3 style="margin-top:0;">Por forma de pagamento</h3>
+      <div id="rep-by-pay"></div>
+    </div>
+    <div class="card">
+      <h3 style="margin-top:0;">Por setor de preparo</h3>
+      <div id="rep-by-station"></div>
+    </div>
+    <div class="card">
+      <h3 style="margin-top:0;">Por garçom</h3>
+      <div id="rep-by-waiter"></div>
     </div>
   </section>
 
@@ -640,7 +696,7 @@ async function checkSession() {
 
 /* ---------------- Navegação ---------------- */
 const NAVS = {
-  admin: [['view-comandas', 'Comandas', '▤'], ['view-queue-cozinha', 'Cozinha', '◐'], ['view-queue-bar', 'Bar', '◑'], ['view-caixa', 'Caixa', '$'], ['view-cardapio', 'Cardápio', '≡'], ['view-equipe', 'Equipe', '⚙']],
+  admin: [['view-comandas', 'Comandas', '▤'], ['view-queue-cozinha', 'Cozinha', '◐'], ['view-queue-bar', 'Bar', '◑'], ['view-caixa', 'Caixa', '$'], ['view-relatorios', 'Relatórios', '▦'], ['view-cardapio', 'Cardápio', '≡'], ['view-equipe', 'Equipe', '⚙']],
   garcom: [['view-comandas', 'Comandas', '▤'], ['view-queue-cozinha', 'Cozinha', '◐'], ['view-queue-bar', 'Bar', '◑']],
   cozinha: [['view-queue-cozinha', 'Cozinha', '◐']],
   bar: [['view-queue-bar', 'Bar', '◑']],
@@ -668,12 +724,13 @@ function markNav(view) {
 }
 function showView(id) {
   ['view-setup', 'view-auth', 'view-comandas', 'view-new-comanda', 'view-comanda',
-   'view-queue', 'view-caixa', 'view-cardapio', 'view-equipe'].forEach((v) => $(v).classList.add('hidden'));
+   'view-queue', 'view-caixa', 'view-relatorios', 'view-cardapio', 'view-equipe'].forEach((v) => $(v).classList.add('hidden'));
   $(id).classList.remove('hidden');
   markNav(id === 'view-queue' ? (currentQueueStation === 'bar' ? 'view-queue-bar' : 'view-queue-cozinha') : id);
   window.scrollTo(0, 0);
   if (id === 'view-comandas') loadComandas();
   if (id === 'view-caixa') loadCaixa();
+  if (id === 'view-relatorios') loadReports();
   if (id === 'view-cardapio') loadCardapio();
   if (id === 'view-equipe') loadTeam();
 }
@@ -711,7 +768,19 @@ async function loadComandas() {
       .select('*').eq('status', 'aberta').order('created_at', { ascending: false });
     if (error) throw error;
     openComandas = data || [];
-    const ids = openComandas.map((c) => c.id);
+    // Filtro por dia de trabalho (a noite pertence ao dia em que começou).
+    const sel = $('comanda-day');
+    const days = [...new Set(openComandas.map((c) => workDayKey(new Date(c.created_at))))].sort().reverse();
+    const todayKey = workDayKey(new Date());
+    if (!days.includes(todayKey)) days.unshift(todayKey);
+    if (comandaDayFilter !== 'all' && comandaDayFilter !== 'current' && !days.includes(comandaDayFilter)) comandaDayFilter = 'current';
+    sel.innerHTML = `<option value="current">Hoje (${dateBR(workDayStart(new Date()))})</option>`
+      + days.filter((d) => d !== todayKey).map((d) => `<option value="${d}">${dateBR(new Date(d + 'T06:00:00'))}</option>`).join('')
+      + `<option value="all">Todos os dias</option>`;
+    sel.value = comandaDayFilter;
+    const shown = comandaDayFilter === 'all' ? openComandas
+      : openComandas.filter((c) => workDayKey(new Date(c.created_at)) === (comandaDayFilter === 'current' ? todayKey : comandaDayFilter));
+    const ids = shown.map((c) => c.id);
     let totals = {};
     if (ids.length) {
       const { data: items } = await supabase.from('order_items')
@@ -723,11 +792,11 @@ async function loadComandas() {
       });
     }
     const list = $('comandas-list');
-    if (!openComandas.length) {
-      list.innerHTML = `<div class="empty">Nenhuma comanda aberta.<br>Toque em <b>+ Nova comanda</b> para começar.</div>`;
+    if (!shown.length) {
+      list.innerHTML = `<div class="empty">Nenhuma comanda aberta neste dia.<br>Toque em <b>+ Nova comanda</b> para começar.</div>`;
       return;
     }
-    list.innerHTML = openComandas.map((c) => {
+    list.innerHTML = shown.map((c) => {
       const t = totals[c.id] || { total: 0, count: 0 };
       const photo = c.photo_data
         ? `<img class="thumb" src="${c.photo_data}" alt="">`
@@ -974,6 +1043,7 @@ async function loadCaixa() {
     if (closeComandaId && (data || []).some((c) => c.id === closeComandaId)) sel.value = closeComandaId;
     closeComandaId = sel.value || null;
     await renderCloseDetail();
+    await renderOpenToday(data || []);
     await loadDaySummary();
     await loadHistory();
   } catch (e) {
@@ -1067,6 +1137,130 @@ async function loadHistory() {
       <div style="font-weight:800; white-space:nowrap;">${brl(total)}</div>
     </div>`;
   }).join('');
+}
+
+/* ---------------- Dia de trabalho e relatórios ---------------- */
+// Dia de trabalho: a noite pertence ao dia em que começou.
+// O corte é às 06:00 — comandas abertas entre 00:00 e 05:59 contam
+// para o dia de trabalho anterior.
+function workDayStart(d) {
+  const x = new Date(d); x.setHours(6, 0, 0, 0);
+  if (x > d) x.setDate(x.getDate() - 1);
+  return x;
+}
+function workDayKey(d) {
+  const s = workDayStart(d);
+  return s.getFullYear() + '-' + String(s.getMonth() + 1).padStart(2, '0') + '-' + String(s.getDate()).padStart(2, '0');
+}
+function periodStart(period) {
+  const s = workDayStart(new Date());
+  if (period === '7d') s.setDate(s.getDate() - 6);
+  else if (period === '30d') s.setDate(s.getDate() - 29);
+  return s;
+}
+let repPeriod = 'hoje';
+let comandaDayFilter = 'current';
+
+const DRINK_PREFIXES = ['Margarita', 'Caipirinha', 'Caipivodka', 'Caipiríssima', 'Mojito', 'Gin Tônica', 'Gin Nulla', 'Aperol Spritz', 'Cuba Libre', "Jack'n Coke", 'Kir Royale', 'Maracujack', 'Mimosa', 'Moscow Mule', 'Fireball', 'Negroni', 'Fresh Piña', 'Sunset Gin', 'Strawberry Gin', 'Limão Siciliano Gin', 'Pêssego c/ Melancia Gin', 'Smirnoff Verão', 'Arco Íris', 'Crepúsculo', 'Hurricane', 'Lagoa', 'Energy Gin'];
+function groupOf(name, type) {
+  if (type === 'comida') return 'Comidas';
+  if (name.startsWith('Cachaça')) return 'Cachaças';
+  if (name.startsWith('Vinho')) return 'Vinhos';
+  if (name.startsWith('Whisky')) return 'Whiskies';
+  if (name.startsWith('Cerveja')) return 'Cervejas';
+  if (DRINK_PREFIXES.some((p) => name.startsWith(p))) return 'Drinks';
+  return 'Destilados e outros';
+}
+function productInfo(name) {
+  const p = (products || []).find((x) => x.name === name);
+  return p ? { type: p.type, group: groupOf(p.name, p.type) } : { type: null, group: 'Outros' };
+}
+function closedComandaTotal(c, itemsByComanda) {
+  const items = itemsByComanda[c.id] || [];
+  const sub = items.reduce((s, it) => s + Number(it.price) * it.quantity, 0);
+  const fee = sub * (Number(c.service_fee_pct || 0) / 100);
+  return Math.max(0, sub + fee - Number(c.discount || 0));
+}
+async function loadReports() {
+  try {
+    const start = periodStart(repPeriod);
+    const { data: closed, error } = await supabase.from('comandas')
+      .select('*').eq('status', 'fechada').gte('closed_at', start.toISOString()).order('closed_at', { ascending: false });
+    if (error) throw error;
+    const list = closed || [];
+    const ids = list.map((c) => c.id);
+    let items = [];
+    if (ids.length) {
+      const { data } = await supabase.from('order_items')
+        .select('comanda_id, product_name, price, quantity, station').in('comanda_id', ids);
+      items = data || [];
+    }
+    const itemsByComanda = {};
+    items.forEach((it) => { (itemsByComanda[it.comanda_id] = itemsByComanda[it.comanda_id] || []).push(it); });
+    const revenue = list.reduce((s, c) => s + closedComandaTotal(c, itemsByComanda), 0);
+    const byPay = {}, byType = {}, byGroup = {}, byStation = {}, byWaiter = {}, top = {};
+    list.forEach((c) => {
+      const t = closedComandaTotal(c, itemsByComanda);
+      byPay[c.payment_method || '—'] = (byPay[c.payment_method || '—'] || 0) + t;
+      byWaiter[c.opened_by_name || '—'] = (byWaiter[c.opened_by_name || '—'] || 0) + t;
+    });
+    items.forEach((it) => {
+      const rev = Number(it.price) * it.quantity;
+      const info = productInfo(it.product_name);
+      if (info.type) {
+        byType[info.type] = byType[info.type] || { qty: 0, rev: 0 };
+        byType[info.type].qty += it.quantity; byType[info.type].rev += rev;
+      }
+      byGroup[info.group] = byGroup[info.group] || { qty: 0, rev: 0 };
+      byGroup[info.group].qty += it.quantity; byGroup[info.group].rev += rev;
+      byStation[it.station || '—'] = byStation[it.station || '—'] || { qty: 0, rev: 0 };
+      byStation[it.station || '—'].qty += it.quantity; byStation[it.station || '—'].rev += rev;
+      top[it.product_name] = top[it.product_name] || { qty: 0, rev: 0 };
+      top[it.product_name].qty += it.quantity; top[it.product_name].rev += rev;
+    });
+    const rows = (obj, fmt) => Object.entries(obj).sort((a, b) => b[1].rev - a[1].rev)
+      .map(([k, v]) => `<div class="summary-line"><span>${esc(fmt ? fmt(k) : k)} &bull; ${v.qty} ${v.qty === 1 ? 'item' : 'itens'}</span><span>${brl(v.rev)}</span></div>`).join('')
+      || '<p class="muted">Sem movimento no período.</p>';
+    const moneyRows = (obj) => Object.entries(obj).sort((a, b) => b[1] - a[1])
+      .map(([k, v]) => `<div class="summary-line"><span>${esc(k)}</span><span>${brl(v)}</span></div>`).join('')
+      || '<p class="muted">Sem movimento no período.</p>';
+    $('rep-summary').innerHTML = `
+      <div class="summary-line"><span>Período</span><span>${dateBR(start)} até hoje</span></div>
+      <div class="summary-line"><span>Comandas fechadas</span><span><b>${list.length}</b></span></div>
+      <div class="summary-line"><span>Ticket médio</span><span>${brl(list.length ? revenue / list.length : 0)}</span></div>
+      <div class="summary-line total"><span>Faturamento</span><span>${brl(revenue)}</span></div>`;
+    $('rep-by-type').innerHTML = rows(byType, (k) => k === 'comida' ? 'Comida' : 'Bebida');
+    $('rep-by-group').innerHTML = rows(byGroup);
+    $('rep-top').innerHTML = Object.entries(top).sort((a, b) => b[1].qty - a[1].qty).slice(0, 10)
+      .map(([k, v], i) => `<div class="summary-line"><span>${i + 1}. ${esc(k)} &bull; ${v.qty} un.</span><span>${brl(v.rev)}</span></div>`).join('')
+      || '<p class="muted">Sem movimento no período.</p>';
+    $('rep-by-pay').innerHTML = moneyRows(byPay);
+    $('rep-by-station').innerHTML = rows(byStation, (k) => k === 'cozinha' ? 'Cozinha' : k === 'bar' ? 'Bar' : k);
+    $('rep-by-waiter').innerHTML = moneyRows(byWaiter);
+  } catch (e) {
+    $('rep-summary').innerHTML = `<div class="error">Não foi possível carregar os relatórios: ${esc(e.message)}</div>`;
+  }
+}
+async function renderOpenToday(openList) {
+  const box = $('open-today-list');
+  const todayKey = workDayKey(new Date());
+  const todays = (openList || []).filter((c) => workDayKey(new Date(c.created_at)) === todayKey);
+  if (!todays.length) { box.innerHTML = '<p class="muted">Nenhuma comanda aberta hoje.</p>'; return; }
+  const ids = todays.map((c) => c.id);
+  let totals = {};
+  const { data: items } = await supabase.from('order_items').select('comanda_id, price, quantity').in('comanda_id', ids);
+  (items || []).forEach((it) => { totals[it.comanda_id] = (totals[it.comanda_id] || 0) + Number(it.price) * it.quantity; });
+  box.innerHTML = todays.map((c) => `<div class="history-item" data-id="${c.id}" style="cursor:pointer;">
+      <div><b>${esc(c.customer_name || 'Cliente')}</b> &bull; ${esc(c.table_label || '')}<br>
+      <span class="muted">aberta às ${timeHM(c.created_at)}</span></div>
+      <div style="font-weight:800; white-space:nowrap;">${brl(totals[c.id] || 0)}</div>
+    </div>`).join('');
+  box.querySelectorAll('.history-item').forEach((el) => el.addEventListener('click', () => {
+    closeComandaId = el.dataset.id; closeFeePct = 10; closeDiscount = 0; closePayment = 'Pix';
+    const sel = $('close-select'); sel.value = closeComandaId;
+    renderCloseDetail();
+    $('close-card').scrollIntoView({ behavior: 'smooth' });
+  }));
 }
 
 /* ---------------- Cardápio ---------------- */
@@ -1257,12 +1451,13 @@ function scheduleRefresh() {
   refreshTimer = setTimeout(async () => {
     await loadProducts();
     updateBadges();
-    const visible = ['view-comandas', 'view-comanda', 'view-queue', 'view-caixa', 'view-cardapio', 'view-equipe']
+    const visible = ['view-comandas', 'view-comanda', 'view-queue', 'view-caixa', 'view-relatorios', 'view-cardapio', 'view-equipe']
       .find((v) => !$(v).classList.contains('hidden'));
     if (visible === 'view-comandas') loadComandas();
     else if (visible === 'view-comanda') loadComandaDetail();
     else if (visible === 'view-queue') loadQueue();
     else if (visible === 'view-caixa') loadCaixa();
+    else if (visible === 'view-relatorios') loadReports();
     else if (visible === 'view-cardapio') loadCardapio();
   }, 400);
 }
@@ -1273,6 +1468,12 @@ $('login-pass').addEventListener('keydown', (e) => { if (e.key === 'Enter') doLo
 $('btn-setup-admin').addEventListener('click', doSetupAdmin);
 $('btn-logout').addEventListener('click', doLogout);
 $('btn-new-comanda').addEventListener('click', () => { resetNewComanda(); showView('view-new-comanda'); });
+$('comanda-day').addEventListener('change', (e) => { comandaDayFilter = e.target.value; loadComandas(); });
+$('rep-period').querySelectorAll('button').forEach((b) => b.addEventListener('click', () => {
+  repPeriod = b.dataset.period;
+  $('rep-period').querySelectorAll('button').forEach((x) => x.classList.toggle('selected', x === b));
+  loadReports();
+}));
 $('btn-cancel-new').addEventListener('click', () => showView('view-comandas'));
 $('btn-open-comanda').addEventListener('click', createComanda);
 $('btn-retake-photo').addEventListener('click', () => openCamera((data) => { if (data) setNewPhoto(data); }));
