@@ -107,6 +107,7 @@ async function sendPush(sub: { endpoint: string; p256dh: string; auth: string },
       "Crypto-Key": `dh=${dh}`,
       "Authorization": `vapid t=${jwt}, k=${VAPID_PUBLIC_KEY}`,
       "Content-Type": "application/octet-stream",
+      "TTL": "86400", // exigido pelo FCM (segundos que a mensagem pode esperar)
     },
     body,
   });
