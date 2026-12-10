@@ -1,0 +1,1318 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<title>Sistema de Comanda — Bar do Firma</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --bg:#17100a; --bg2:#211610; --panel:#2a1d12; --panel2:#3a2817;
+    --border:#4a3520; --text:#f5ead9; --muted:#c4ab8a;
+    --amber:#f0a832; --amber2:#d18f1f; --amber-soft:rgba(240,168,50,.14);
+    --green:#7fb069; --red:#e06c5a; --blue:#6ea8d8;
+  }
+  *{box-sizing:border-box; margin:0; padding:0;}
+  html{-webkit-text-size-adjust:100%;}
+  body{
+    background:var(--bg); color:var(--text);
+    font-family:'Inter',system-ui,-apple-system,'Segoe UI',sans-serif;
+    min-height:100vh; padding-bottom:86px;
+  }
+  button{font-family:inherit; cursor:pointer;}
+  input,select{font-family:inherit;}
+  .hidden{display:none !important;}
+
+  /* ---------- Cabeçalho ---------- */
+  header{
+    position:sticky; top:0; z-index:20;
+    background:linear-gradient(180deg,#241710,#1a110a);
+    border-bottom:1px solid var(--border);
+    padding:12px 16px;
+  }
+  .brand{display:flex; align-items:center; gap:12px;}
+  .moon{
+    width:46px; height:46px; flex:0 0 46px; border-radius:50%;
+    background:radial-gradient(circle at 35% 35%, #ffe9b0, var(--amber) 55%, #8a5a12);
+    display:flex; align-items:center; justify-content:center;
+    box-shadow:0 0 18px rgba(240,168,50,.45);
+  }
+  .moon svg{width:26px; height:26px;}
+  .brand h1{
+    font-family:'Bebas Neue',sans-serif; font-size:30px; letter-spacing:2px;
+    line-height:1; color:var(--text);
+  }
+  .brand h1 span{color:var(--amber);}
+  .brand p{font-size:11px; color:var(--muted); letter-spacing:1.5px; text-transform:uppercase; margin-top:2px;}
+  .userbar{display:flex; align-items:center; justify-content:space-between; gap:8px; margin-top:10px;}
+  .userchip{font-size:13px; color:var(--muted);}
+  .userchip b{color:var(--text);}
+  .role-tag{
+    display:inline-block; font-size:11px; font-weight:700; text-transform:uppercase;
+    letter-spacing:.5px; color:#1a110a; background:var(--amber);
+    padding:2px 8px; border-radius:20px; margin-left:6px;
+  }
+  .btn-ghost{
+    background:transparent; border:1px solid var(--border); color:var(--text);
+    padding:7px 12px; border-radius:10px; font-size:13px; font-weight:600;
+  }
+
+  main{max-width:720px; margin:0 auto; padding:16px 14px 24px;}
+  h2{font-family:'Bebas Neue',sans-serif; font-size:28px; letter-spacing:1.5px; margin:4px 0 12px;}
+  h3{font-size:15px; margin:18px 0 8px; color:var(--amber); letter-spacing:.5px; text-transform:uppercase;}
+  .muted{color:var(--muted); font-size:13px; line-height:1.5;}
+  .card{
+    background:var(--panel); border:1px solid var(--border);
+    border-radius:14px; padding:14px; margin-bottom:12px;
+  }
+  .row{display:flex; align-items:center; gap:10px;}
+  .row.between{justify-content:space-between;}
+  .grow{flex:1; min-width:0;}
+  .mt8{margin-top:8px;} .mt16{margin-top:16px;} .mb8{margin-bottom:8px;}
+
+  /* ---------- Botões ---------- */
+  .btn{
+    display:inline-flex; align-items:center; justify-content:center; gap:8px;
+    background:var(--amber); color:#1a110a; border:none;
+    font-weight:700; font-size:15px; padding:13px 18px; border-radius:12px;
+    min-height:48px;
+  }
+  .btn:active{transform:scale(.98); background:var(--amber2);}
+  .btn:disabled{opacity:.45; cursor:not-allowed;}
+  .btn.block{width:100%;}
+  .btn.secondary{background:var(--panel2); color:var(--text); border:1px solid var(--border);}
+  .btn.danger{background:transparent; color:var(--red); border:1px solid var(--red);}
+  .btn.small{padding:8px 12px; min-height:38px; font-size:13px;}
+  .btn.big{min-height:60px; font-size:16px;}
+
+  /* ---------- Formulários ---------- */
+  label{display:block; font-size:13px; font-weight:600; color:var(--muted); margin:12px 0 5px;}
+  input[type=text],input[type=password],input[type=number],input[type=tel],select{
+    width:100%; background:#1c120a; border:1px solid var(--border); color:var(--text);
+    border-radius:10px; padding:12px; font-size:16px; outline:none;
+  }
+  input:focus,select:focus{border-color:var(--amber);}
+  .hint{font-size:12px; color:var(--muted); margin-top:5px; line-height:1.4;}
+  .error{
+    background:rgba(224,108,90,.14); border:1px solid var(--red); color:#f2b0a6;
+    padding:10px 12px; border-radius:10px; font-size:13px; margin-top:12px;
+  }
+
+  /* ---------- Totem (botões de produto) ---------- */
+  .totem-grid{display:grid; grid-template-columns:1fr 1fr; gap:10px;}
+  .totem-btn{
+    background:var(--panel2); border:1px solid var(--border); color:var(--text);
+    border-radius:14px; padding:14px 10px; min-height:82px;
+    display:flex; flex-direction:column; align-items:center; justify-content:center; gap:4px;
+    text-align:center;
+  }
+  .totem-btn:active{background:var(--amber); color:#1a110a; border-color:var(--amber);}
+  .totem-btn .nm{font-weight:700; font-size:15px; line-height:1.25;}
+  .totem-btn .pr{font-weight:800; font-size:16px; color:var(--amber);}
+  .totem-btn:active .pr{color:#1a110a;}
+  .totem-btn .tag{font-size:11px; color:var(--muted);}
+  .totem-btn:active .tag{color:#1a110a;}
+
+  /* ---------- Comandas ---------- */
+  .comanda-card{display:flex; gap:12px; align-items:center; cursor:pointer;}
+  .comanda-card:active{background:var(--panel2);}
+  .thumb{
+    width:58px; height:58px; flex:0 0 58px; border-radius:12px; object-fit:cover;
+    background:var(--panel2); border:1px solid var(--border);
+  }
+  .thumb-placeholder{
+    width:58px; height:58px; flex:0 0 58px; border-radius:12px;
+    background:var(--panel2); border:1px solid var(--border);
+    display:flex; align-items:center; justify-content:center;
+    font-size:24px; color:var(--amber);
+  }
+  .comanda-card .nm{font-weight:700; font-size:16px;}
+  .comanda-card .sub{font-size:13px; color:var(--muted); margin-top:2px;}
+  .comanda-card .total{font-weight:800; font-size:16px; color:var(--amber); white-space:nowrap;}
+  .pill{
+    display:inline-block; font-size:11px; font-weight:700; padding:3px 9px;
+    border-radius:20px; text-transform:uppercase; letter-spacing:.4px;
+  }
+  .pill.waiting{background:rgba(110,168,216,.18); color:#a9cbe8;}
+  .pill.preparing{background:var(--amber-soft); color:var(--amber);}
+  .pill.ready{background:rgba(127,176,105,.18); color:#a8d394;}
+  .pill.delivered{background:rgba(196,171,138,.15); color:var(--muted);}
+
+  /* ---------- Fila (cozinha/bar) ---------- */
+  .queue-item{padding:14px;}
+  .queue-item .top{display:flex; justify-content:space-between; gap:10px; align-items:flex-start;}
+  .queue-item .pname{font-weight:700; font-size:17px;}
+  .queue-item .meta{font-size:13px; color:var(--muted); margin-top:3px; line-height:1.5;}
+  .wait{font-size:12px; font-weight:700; color:var(--amber); white-space:nowrap;}
+  .wait.late{color:var(--red);}
+  .empty{
+    text-align:center; color:var(--muted); padding:36px 16px;
+    border:1px dashed var(--border); border-radius:14px; font-size:14px; line-height:1.6;
+  }
+
+  /* ---------- Itens da comanda ---------- */
+  .order-line{display:flex; align-items:center; gap:10px; padding:10px 0; border-bottom:1px solid var(--border);}
+  .order-line:last-child{border-bottom:none;}
+  .qty-ctl{display:flex; align-items:center; gap:2px;}
+  .qty-btn{
+    width:36px; height:36px; border-radius:10px; border:1px solid var(--border);
+    background:var(--panel2); color:var(--text); font-size:18px; font-weight:700;
+  }
+  .qty-btn:active{background:var(--amber); color:#1a110a;}
+  .qty-num{min-width:28px; text-align:center; font-weight:800;}
+  .total-box{
+    display:flex; justify-content:space-between; align-items:center;
+    background:var(--panel2); border:1px solid var(--border);
+    border-radius:12px; padding:14px; margin-top:14px;
+  }
+  .total-box .lbl{font-size:13px; color:var(--muted);}
+  .total-box .val{font-size:24px; font-weight:800; color:var(--amber);}
+
+  /* ---------- Passos (nova comanda) ---------- */
+  .steps{display:flex; gap:8px; margin-bottom:14px;}
+  .step{
+    flex:1; text-align:center; font-size:12px; font-weight:700; padding:8px 4px;
+    border-radius:10px; background:var(--panel); border:1px solid var(--border); color:var(--muted);
+  }
+  .step.active{background:var(--amber-soft); border-color:var(--amber); color:var(--amber);}
+  .step.done{background:rgba(127,176,105,.15); border-color:var(--green); color:var(--green);}
+  .photo-box{
+    border:2px dashed var(--border); border-radius:14px; padding:18px; text-align:center;
+  }
+  .photo-box img{max-width:100%; border-radius:12px; max-height:320px; object-fit:cover;}
+  .photo-box .ph-icon{font-size:44px; color:var(--amber);}
+
+  /* ---------- Navegação inferior ---------- */
+  nav#bottomnav{
+    position:fixed; left:0; right:0; bottom:0; z-index:20;
+    background:#20140c; border-top:1px solid var(--border);
+    display:flex; padding:6px 4px calc(8px + env(safe-area-inset-bottom));
+  }
+  nav#bottomnav button{
+    flex:1; background:none; border:none; color:var(--muted);
+    font-size:11px; font-weight:700; padding:6px 2px;
+    display:flex; flex-direction:column; align-items:center; gap:3px;
+    position:relative;
+  }
+  nav#bottomnav button.active{color:var(--amber);}
+  nav#bottomnav .ic{font-size:20px; line-height:1;}
+  .badge{
+    position:absolute; top:0; right:calc(50% - 20px);
+    background:var(--red); color:#fff; font-size:10px; font-weight:800;
+    min-width:18px; height:18px; border-radius:10px;
+    display:flex; align-items:center; justify-content:center; padding:0 5px;
+  }
+
+  /* ---------- Modal da câmera ---------- */
+  .modal{
+    position:fixed; inset:0; z-index:50; background:rgba(0,0,0,.92);
+    display:flex; flex-direction:column; align-items:center; justify-content:center; padding:16px;
+  }
+  .modal video{width:100%; max-width:560px; border-radius:14px; background:#000;}
+  .modal .actions{display:flex; gap:10px; margin-top:16px; width:100%; max-width:560px;}
+  .modal .actions .btn{flex:1;}
+
+  /* ---------- Caixa ---------- */
+  .pay-grid{display:grid; grid-template-columns:1fr 1fr; gap:10px;}
+  .pay-btn{
+    background:var(--panel2); border:1px solid var(--border); color:var(--text);
+    border-radius:12px; padding:14px; font-weight:700; font-size:15px; min-height:56px;
+  }
+  .pay-btn.selected{background:var(--amber); color:#1a110a; border-color:var(--amber);}
+  .summary-line{display:flex; justify-content:space-between; padding:7px 0; font-size:14px; border-bottom:1px solid var(--border);}
+  .summary-line:last-child{border-bottom:none;}
+  .summary-line.total{font-weight:800; font-size:16px;}
+  .summary-line.total span:last-child{color:var(--amber);}
+  .history-item{display:flex; justify-content:space-between; gap:10px; padding:10px 0; border-bottom:1px solid var(--border); font-size:14px;}
+  .history-item:last-child{border-bottom:none;}
+
+  /* ---------- Toast ---------- */
+  #toast{
+    position:fixed; left:50%; bottom:96px; transform:translateX(-50%) translateY(20px);
+    background:var(--panel2); border:1px solid var(--amber); color:var(--text);
+    padding:12px 18px; border-radius:12px; font-size:14px; font-weight:600;
+    opacity:0; pointer-events:none; transition:all .25s; z-index:60; max-width:90vw; text-align:center;
+  }
+  #toast.show{opacity:1; transform:translateX(-50%) translateY(0);}
+
+  .setup-box{
+    background:var(--panel); border:1px solid var(--amber); border-radius:14px;
+    padding:16px; font-size:14px; line-height:1.7; margin-top:12px;
+  }
+  .setup-box code{background:#1c120a; padding:2px 6px; border-radius:6px; font-size:13px;}
+</style>
+</head>
+<body>
+
+<header>
+  <div class="brand">
+    <div class="moon" aria-hidden="true">
+      <svg viewBox="0 0 24 24" fill="none"><path d="M20 13.5A8.5 8.5 0 0 1 10.5 4 8.5 8.5 0 1 0 20 13.5Z" fill="#1a110a"/><circle cx="17.5" cy="5.5" r="1" fill="#f0a832"/><circle cx="20" cy="8" r=".7" fill="#f0a832"/></svg>
+    </div>
+    <div>
+      <h1>BAR DO <span>FIRMA</span></h1>
+      <p>Candeias Blues Bar &bull; Ibitipoca — MG</p>
+    </div>
+  </div>
+  <div class="userbar hidden" id="userbar">
+    <div class="userchip">Olá, <b id="user-name"></b><span class="role-tag" id="user-role"></span></div>
+    <button class="btn-ghost" id="btn-logout">Sair</button>
+  </div>
+</header>
+
+<main id="app">
+
+  <!-- Configuração pendente -->
+  <section id="view-setup" class="hidden">
+    <h2>Sistema de Comanda</h2>
+    <div class="setup-box">
+      <b>Falta ligar o sistema ao banco de dados.</b><br><br>
+      Este aplicativo precisa do Supabase para funcionar. Quem estiver
+      instalando deve preencher o arquivo <code>config.js</code> com a
+      URL do projeto e a anon key (ver <code>DEPLOY.md</code>).
+    </div>
+  </section>
+
+  <!-- Login / primeiro acesso -->
+  <section id="view-auth" class="hidden">
+    <h2 id="auth-title">Entrar</h2>
+    <div class="card">
+      <div id="auth-setup" class="hidden">
+        <p class="muted">Primeiro acesso: crie a conta do <b>administrador</b> do bar. Guarde bem usuário e senha — com ela você cadastra a equipe.</p>
+        <label for="setup-name">Nome</label>
+        <input type="text" id="setup-name" placeholder="Ex.: Daniel" autocomplete="name">
+        <label for="setup-user">Usuário</label>
+        <input type="text" id="setup-user" placeholder="Ex.: daniel" autocomplete="username">
+        <label for="setup-pass">Senha</label>
+        <input type="password" id="setup-pass" placeholder="Crie uma senha" autocomplete="new-password">
+        <label for="setup-pass2">Confirmar senha</label>
+        <input type="password" id="setup-pass2" placeholder="Repita a senha" autocomplete="new-password">
+        <button class="btn block mt16" id="btn-setup-admin">Criar administrador e entrar</button>
+      </div>
+      <div id="auth-login">
+        <label for="login-user">Usuário</label>
+        <input type="text" id="login-user" placeholder="Seu usuário" autocomplete="username">
+        <label for="login-pass">Senha</label>
+        <input type="password" id="login-pass" placeholder="Sua senha" autocomplete="current-password">
+        <button class="btn block mt16" id="btn-login">Entrar</button>
+      </div>
+      <div class="error hidden" id="auth-error"></div>
+    </div>
+  </section>
+
+  <!-- Comandas abertas -->
+  <section id="view-comandas" class="hidden">
+    <div class="row between">
+      <h2>Comandas</h2>
+      <button class="btn" id="btn-new-comanda">+ Nova comanda</button>
+    </div>
+    <div id="comandas-list"></div>
+  </section>
+
+  <!-- Nova comanda -->
+  <section id="view-new-comanda" class="hidden">
+    <h2>Nova comanda</h2>
+    <div class="steps">
+      <div class="step active" id="step1-ind">1 &middot; Foto do cliente</div>
+      <div class="step" id="step2-ind">2 &middot; Mesa e nome</div>
+    </div>
+    <div class="card">
+      <div id="new-photo-area">
+        <div class="photo-box" id="photo-box">
+          <div class="ph-icon">&#9679;</div>
+          <p class="muted mt8">A foto do cliente é obrigatória para abrir a comanda.</p>
+          <button class="btn block mt16" id="btn-take-photo">Tirar foto</button>
+        </div>
+      </div>
+      <div id="new-data-area" class="hidden">
+        <div class="photo-box">
+          <img id="new-photo-preview" alt="Foto do cliente">
+          <button class="btn secondary small mt8" id="btn-retake-photo">Tirar outra foto</button>
+        </div>
+        <label for="new-table">Mesa</label>
+        <input type="text" id="new-table" placeholder="Ex.: Mesa 4, Balcão, Deck...">
+        <label for="new-name">Nome do cliente</label>
+        <input type="text" id="new-name" placeholder="Ex.: João">
+        <button class="btn block big mt16" id="btn-open-comanda">Abrir comanda</button>
+        <button class="btn secondary block mt8" id="btn-cancel-new">Cancelar</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- Detalhe da comanda -->
+  <section id="view-comanda" class="hidden">
+    <button class="btn-ghost mb8" id="btn-back-comandas">&larr; Comandas</button>
+    <div class="card">
+      <div class="row">
+        <img class="thumb" id="detail-photo" alt="Foto do cliente" style="width:72px;height:72px;flex-basis:72px;">
+        <div class="grow">
+          <div class="nm" id="detail-name" style="font-weight:800;font-size:18px;"></div>
+          <div class="sub muted" id="detail-meta"></div>
+        </div>
+        <button class="btn-ghost small" id="btn-change-photo">Trocar foto</button>
+      </div>
+    </div>
+    <h3>Itens da comanda</h3>
+    <div class="card" id="detail-items"></div>
+    <div class="total-box">
+      <div><div class="lbl">Total da comanda</div><div class="val" id="detail-total">R$ 0,00</div></div>
+      <button class="btn" id="btn-to-close">Fechar conta</button>
+    </div>
+    <h3>Comida</h3>
+    <div class="totem-grid" id="totem-comida"></div>
+    <h3>Bebida</h3>
+    <div class="totem-grid" id="totem-bebida"></div>
+  </section>
+
+  <!-- Fila de preparo (cozinha ou bar) -->
+  <section id="view-queue" class="hidden">
+    <h2 id="queue-title">Cozinha</h2>
+    <p class="muted mb8" id="queue-sub"></p>
+    <div id="queue-list"></div>
+  </section>
+
+  <!-- Caixa -->
+  <section id="view-caixa" class="hidden">
+    <h2>Caixa</h2>
+    <div class="card" id="close-card">
+      <h3 style="margin-top:0;">Fechar conta</h3>
+      <label for="close-select">Comanda aberta</label>
+      <select id="close-select"></select>
+      <div id="close-detail"></div>
+    </div>
+    <div class="card">
+      <h3 style="margin-top:0;">Resumo do dia</h3>
+      <div id="day-summary"></div>
+    </div>
+    <div class="card">
+      <h3 style="margin-top:0;">Histórico (30 dias)</h3>
+      <div id="history-list"></div>
+    </div>
+  </section>
+
+  <!-- Cardápio -->
+  <section id="view-cardapio" class="hidden">
+    <h2>Cardápio</h2>
+    <div class="card">
+      <h3 style="margin-top:0;" id="product-form-title">Novo produto</h3>
+      <input type="hidden" id="product-id">
+      <label for="product-name">Nome</label>
+      <input type="text" id="product-name" placeholder="Ex.: Cachaça Abacaxi">
+      <label for="product-price">Preço (R$)</label>
+      <input type="number" id="product-price" placeholder="5,00" min="0" step="0.01" inputmode="decimal">
+      <div class="row">
+        <div class="grow">
+          <label for="product-type">Tipo</label>
+          <select id="product-type">
+            <option value="bebida">Bebida</option>
+            <option value="comida">Comida</option>
+          </select>
+        </div>
+        <div class="grow">
+          <label for="product-station">Quem prepara</label>
+          <select id="product-station">
+            <option value="bar">Bar</option>
+            <option value="cozinha">Cozinha</option>
+          </select>
+        </div>
+      </div>
+      <button class="btn block mt16" id="btn-save-product">Salvar produto</button>
+      <button class="btn secondary block mt8 hidden" id="btn-cancel-edit-product">Cancelar edição</button>
+      <div class="error hidden" id="product-error"></div>
+    </div>
+    <h3>Comida</h3>
+    <div id="products-comida"></div>
+    <h3>Bebida</h3>
+    <div id="products-bebida"></div>
+  </section>
+
+  <!-- Equipe -->
+  <section id="view-equipe" class="hidden">
+    <h2>Equipe</h2>
+    <div class="card">
+      <h3 style="margin-top:0;">Novo usuário</h3>
+      <label for="team-name">Nome</label>
+      <input type="text" id="team-name" placeholder="Ex.: Maria">
+      <label for="team-user">Usuário</label>
+      <input type="text" id="team-user" placeholder="Ex.: maria">
+      <label for="team-role">Função</label>
+      <select id="team-role">
+        <option value="garcom">Garçom</option>
+        <option value="cozinha">Cozinha</option>
+        <option value="bar">Bar</option>
+        <option value="caixa">Caixa</option>
+        <option value="admin">Administrador</option>
+      </select>
+      <label for="team-pass">Senha</label>
+      <input type="password" id="team-pass" placeholder="Crie uma senha" autocomplete="new-password">
+      <button class="btn block mt16" id="btn-create-user">Cadastrar usuário</button>
+      <div class="error hidden" id="team-error"></div>
+    </div>
+    <div id="team-list"></div>
+  </section>
+
+</main>
+
+<nav id="bottomnav" class="hidden"></nav>
+
+<!-- Modal da câmera -->
+<div class="modal hidden" id="camera-modal">
+  <video id="camera-video" autoplay playsinline muted></video>
+  <canvas id="camera-canvas" class="hidden"></canvas>
+  <div class="actions">
+    <button class="btn" id="btn-capture">Tirar foto</button>
+    <button class="btn secondary" id="btn-camera-cancel">Cancelar</button>
+  </div>
+  <button class="btn-ghost mt16" id="btn-camera-file">A câmera não abriu? Escolher arquivo</button>
+  <input type="file" id="camera-file-input" accept="image/*" class="hidden">
+</div>
+
+<div id="toast"></div>
+
+<script src="config.js"></script>
+<script type="module">
+import { createClient } from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm';
+
+/* ================================================================
+   Sistema de Comanda — Bar do Firma
+   Frontend estático + Supabase (Postgres + Realtime).
+   ================================================================ */
+
+const CFG = window.COMANDA_CONFIG || {};
+const CONFIGURED = Boolean(CFG.SUPABASE_URL && CFG.SUPABASE_ANON_KEY)
+  && CFG.SUPABASE_URL.indexOf('SEU-PROJETO') === -1
+  && CFG.SUPABASE_ANON_KEY.indexOf('SUA-ANON-KEY') === -1;
+
+let supabase = null;
+let currentUser = null; // { user_id, username, name, role }
+let sessionToken = localStorage.getItem('bf_token') || null;
+let products = [];
+let openComandas = [];
+let currentComandaId = null;
+let currentComandaItems = [];
+let currentQueueStation = 'cozinha';
+let closeComandaId = null;
+let closePayment = 'Pix';
+let closeFeePct = 10;
+let closeDiscount = 0;
+let newPhotoData = null;
+let cameraStream = null;
+let cameraResolve = null;
+let realtimeChannel = null;
+let refreshTimer = null;
+
+const $ = (id) => document.getElementById(id);
+const ROLE_LABEL = { admin: 'Administrador', garcom: 'Garçom', cozinha: 'Cozinha', bar: 'Bar', caixa: 'Caixa' };
+const STATUS_LABEL = { aguardando: 'Aguardando', preparo: 'Em preparo', pronto: 'Pronto', entregue: 'Entregue' };
+const STATUS_CLASS = { aguardando: 'waiting', preparo: 'preparing', pronto: 'ready', entregue: 'delivered' };
+const NEXT_STATUS = { aguardando: 'preparo', preparo: 'pronto', pronto: 'entregue' };
+const NEXT_LABEL = { aguardando: 'Preparar', preparo: 'Pronto!', pronto: 'Entregue' };
+const PAYMENTS = ['Pix', 'Dinheiro', 'Cartão débito', 'Cartão crédito'];
+
+const brl = (n) => 'R$ ' + Number(n || 0).toFixed(2).replace('.', ',');
+const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const timeHM = (iso) => new Date(iso).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
+const dateBR = (iso) => new Date(iso).toLocaleDateString('pt-BR');
+function waitMinutes(iso) {
+  const m = Math.max(0, Math.round((Date.now() - new Date(iso).getTime()) / 60000));
+  if (m < 1) return 'agora';
+  if (m < 60) return m + ' min';
+  const h = Math.floor(m / 60);
+  return h + 'h ' + (m % 60) + 'min';
+}
+function toast(msg) {
+  const t = $('toast');
+  t.textContent = msg;
+  t.classList.add('show');
+  setTimeout(() => t.classList.remove('show'), 2600);
+}
+function showError(id, msg) {
+  const el = $(id);
+  if (!msg) { el.classList.add('hidden'); el.textContent = ''; return; }
+  el.textContent = msg;
+  el.classList.remove('hidden');
+}
+
+/* ---------------- Criptografia (senha) ----------------
+   A senha nunca sai do aparelho em texto: o app pede o salt ao
+   banco, calcula SHA-256(salt + ':' + senha) e envia só o hash.
+   O hash fica guardado no banco; a senha, nunca. */
+async function sha256Hex(str) {
+  const buf = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(str));
+  return [...new Uint8Array(buf)].map((b) => b.toString(16).padStart(2, '0')).join('');
+}
+function makeSalt() {
+  return [...crypto.getRandomValues(new Uint8Array(16))].map((b) => b.toString(16).padStart(2, '0')).join('');
+}
+async function hashPassword(password, salt) {
+  return sha256Hex(salt + ':' + password);
+}
+
+/* ---------------- Supabase ---------------- */
+function initSupabase() {
+  if (!CONFIGURED) return false;
+  supabase = createClient(CFG.SUPABASE_URL, CFG.SUPABASE_ANON_KEY);
+  return true;
+}
+async function rpc(fn, args) {
+  const { data, error } = await supabase.rpc(fn, args || {});
+  if (error) throw new Error(error.message);
+  return data;
+}
+
+/* ---------------- Autenticação ---------------- */
+async function doLogin() {
+  const username = $('login-user').value.trim();
+  const password = $('login-pass').value;
+  showError('auth-error', '');
+  if (!username || !password) { showError('auth-error', 'Informe usuário e senha.'); return; }
+  try {
+    const salt = await rpc('fn_get_salt', { p_username: username });
+    if (!salt) { showError('auth-error', 'Usuário ou senha incorretos.'); return; }
+    const hash = await hashPassword(password, salt);
+    const rows = await rpc('fn_login', { p_username: username, p_hash: hash });
+    if (!rows || !rows.length) { showError('auth-error', 'Usuário ou senha incorretos.'); return; }
+    startSession(rows[0]);
+  } catch (e) {
+    showError('auth-error', 'Não foi possível entrar: ' + e.message);
+  }
+}
+async function doSetupAdmin() {
+  const name = $('setup-name').value.trim();
+  const username = $('setup-user').value.trim();
+  const p1 = $('setup-pass').value;
+  const p2 = $('setup-pass2').value;
+  showError('auth-error', '');
+  if (!name || !username || !p1) { showError('auth-error', 'Preencha nome, usuário e senha.'); return; }
+  if (p1.length < 4) { showError('auth-error', 'A senha precisa ter pelo menos 4 caracteres.'); return; }
+  if (p1 !== p2) { showError('auth-error', 'As senhas não conferem.'); return; }
+  try {
+    const salt = makeSalt();
+    const hash = await hashPassword(p1, salt);
+    const rows = await rpc('fn_setup_admin', { p_username: username, p_name: name, p_hash: hash, p_salt: salt });
+    if (!rows || !rows.length) { showError('auth-error', 'Já existe um administrador. Use o login.'); return; }
+    startSession(rows[0]);
+    toast('Administrador criado. Bem-vindo!');
+  } catch (e) {
+    showError('auth-error', 'Não foi possível criar: ' + e.message);
+  }
+}
+function startSession(row) {
+  sessionToken = row.token;
+  localStorage.setItem('bf_token', sessionToken);
+  currentUser = { user_id: row.user_id, username: row.username, name: row.name, role: row.role };
+  $('userbar').classList.remove('hidden');
+  $('user-name').textContent = currentUser.name || currentUser.username;
+  $('user-role').textContent = ROLE_LABEL[currentUser.role] || currentUser.role;
+  buildNav();
+  subscribeRealtime();
+  routeByRole();
+}
+async function doLogout() {
+  try { if (sessionToken) await rpc('fn_logout', { p_token: sessionToken }); } catch (e) { /* sai mesmo assim */ }
+  sessionToken = null;
+  currentUser = null;
+  localStorage.removeItem('bf_token');
+  if (realtimeChannel) { supabase.removeChannel(realtimeChannel); realtimeChannel = null; }
+  $('userbar').classList.add('hidden');
+  $('bottomnav').classList.add('hidden');
+  showView('view-auth');
+}
+async function checkSession() {
+  if (!sessionToken) return false;
+  try {
+    const rows = await rpc('fn_validate_session', { p_token: sessionToken });
+    if (!rows || !rows.length) return false;
+    const u = rows[0];
+    currentUser = { user_id: u.user_id, username: u.username, name: u.name, role: u.role };
+    $('userbar').classList.remove('hidden');
+    $('user-name').textContent = currentUser.name || currentUser.username;
+    $('user-role').textContent = ROLE_LABEL[currentUser.role] || currentUser.role;
+    buildNav();
+    subscribeRealtime();
+    return true;
+  } catch (e) {
+    return false;
+  }
+}
+
+/* ---------------- Navegação ---------------- */
+const NAVS = {
+  admin: [['view-comandas', 'Comandas', '▤'], ['view-queue-cozinha', 'Cozinha', '◐'], ['view-queue-bar', 'Bar', '◑'], ['view-caixa', 'Caixa', '$'], ['view-cardapio', 'Cardápio', '≡'], ['view-equipe', 'Equipe', '⚙']],
+  garcom: [['view-comandas', 'Comandas', '▤'], ['view-queue-cozinha', 'Cozinha', '◐'], ['view-queue-bar', 'Bar', '◑']],
+  cozinha: [['view-queue-cozinha', 'Cozinha', '◐']],
+  bar: [['view-queue-bar', 'Bar', '◑']],
+  caixa: [['view-caixa', 'Caixa', '$']]
+};
+function buildNav() {
+  const nav = $('bottomnav');
+  const items = NAVS[currentUser.role] || NAVS.garcom;
+  nav.innerHTML = items.map(([view, label, icon]) =>
+    `<button data-nav="${view}"><span class="ic">${icon}</span>${label}<span class="badge hidden" id="badge-${view}"></span></button>`
+  ).join('');
+  nav.classList.remove('hidden');
+  nav.querySelectorAll('button').forEach((b) => {
+    b.addEventListener('click', () => {
+      const v = b.dataset.nav;
+      if (v === 'view-queue-cozinha') openQueue('cozinha');
+      else if (v === 'view-queue-bar') openQueue('bar');
+      else showView(v);
+    });
+  });
+}
+function markNav(view) {
+  document.querySelectorAll('#bottomnav button').forEach((b) =>
+    b.classList.toggle('active', b.dataset.nav === view));
+}
+function showView(id) {
+  ['view-setup', 'view-auth', 'view-comandas', 'view-new-comanda', 'view-comanda',
+   'view-queue', 'view-caixa', 'view-cardapio', 'view-equipe'].forEach((v) => $(v).classList.add('hidden'));
+  $(id).classList.remove('hidden');
+  markNav(id === 'view-queue' ? (currentQueueStation === 'bar' ? 'view-queue-bar' : 'view-queue-cozinha') : id);
+  window.scrollTo(0, 0);
+  if (id === 'view-comandas') loadComandas();
+  if (id === 'view-caixa') loadCaixa();
+  if (id === 'view-cardapio') loadCardapio();
+  if (id === 'view-equipe') loadTeam();
+}
+function routeByRole() {
+  if (!currentUser) return;
+  if (currentUser.role === 'cozinha') openQueue('cozinha');
+  else if (currentUser.role === 'bar') openQueue('bar');
+  else if (currentUser.role === 'caixa') showView('view-caixa');
+  else showView('view-comandas');
+}
+function setBadge(view, count) {
+  const b = $('badge-' + view);
+  if (!b) return;
+  if (count > 0) { b.textContent = count > 99 ? '99+' : String(count); b.classList.remove('hidden'); }
+  else b.classList.add('hidden');
+}
+async function updateBadges() {
+  if (!supabase || !currentUser) return;
+  try {
+    const { count: c } = await supabase.from('order_items')
+      .select('*', { count: 'exact', head: true })
+      .eq('station', 'cozinha').in('status', ['aguardando', 'preparo']);
+    const { count: d } = await supabase.from('order_items')
+      .select('*', { count: 'exact', head: true })
+      .eq('station', 'bar').in('status', ['aguardando', 'preparo']);
+    setBadge('view-queue-cozinha', c || 0);
+    setBadge('view-queue-bar', d || 0);
+  } catch (e) { /* sem badges até voltar a conexão */ }
+}
+
+/* ---------------- Comandas ---------------- */
+async function loadComandas() {
+  try {
+    const { data, error } = await supabase.from('comandas')
+      .select('*').eq('status', 'aberta').order('created_at', { ascending: false });
+    if (error) throw error;
+    openComandas = data || [];
+    const ids = openComandas.map((c) => c.id);
+    let totals = {};
+    if (ids.length) {
+      const { data: items } = await supabase.from('order_items')
+        .select('comanda_id, price, quantity').in('comanda_id', ids);
+      (items || []).forEach((it) => {
+        totals[it.comanda_id] = totals[it.comanda_id] || { total: 0, count: 0 };
+        totals[it.comanda_id].total += Number(it.price) * it.quantity;
+        totals[it.comanda_id].count += it.quantity;
+      });
+    }
+    const list = $('comandas-list');
+    if (!openComandas.length) {
+      list.innerHTML = `<div class="empty">Nenhuma comanda aberta.<br>Toque em <b>+ Nova comanda</b> para começar.</div>`;
+      return;
+    }
+    list.innerHTML = openComandas.map((c) => {
+      const t = totals[c.id] || { total: 0, count: 0 };
+      const photo = c.photo_data
+        ? `<img class="thumb" src="${c.photo_data}" alt="">`
+        : `<div class="thumb-placeholder">&#9679;</div>`;
+      return `<div class="card comanda-card" data-id="${c.id}">
+        ${photo}
+        <div class="grow">
+          <div class="nm">${esc(c.customer_name || 'Cliente')}</div>
+          <div class="sub">${esc(c.table_label || '')} &bull; aberta às ${timeHM(c.created_at)} &bull; ${t.count} ${t.count === 1 ? 'item' : 'itens'}</div>
+        </div>
+        <div class="total">${brl(t.total)}</div>
+      </div>`;
+    }).join('');
+    list.querySelectorAll('.comanda-card').forEach((el) =>
+      el.addEventListener('click', () => openComandaDetail(el.dataset.id)));
+  } catch (e) {
+    $('comandas-list').innerHTML = `<div class="error">Não foi possível carregar as comandas: ${esc(e.message)}</div>`;
+  }
+}
+
+async function openComandaDetail(id) {
+  currentComandaId = id;
+  showView('view-comanda');
+  await loadComandaDetail();
+}
+async function loadComandaDetail() {
+  try {
+    const { data: c, error } = await supabase.from('comandas')
+      .select('*').eq('id', currentComandaId).single();
+    if (error) throw error;
+    const { data: items } = await supabase.from('order_items')
+      .select('*').eq('comanda_id', currentComandaId).order('created_at', { ascending: true });
+    currentComandaItems = items || [];
+    $('detail-photo').src = c.photo_data || '';
+    $('detail-photo').style.display = c.photo_data ? '' : 'none';
+    $('detail-name').textContent = c.customer_name || 'Cliente';
+    $('detail-meta').textContent = `${c.table_label || ''} · aberta às ${timeHM(c.created_at)} · por ${c.opened_by_name || ''}`;
+    renderDetailItems();
+    renderTotem();
+  } catch (e) {
+    toast('Não foi possível abrir a comanda: ' + e.message);
+    showView('view-comandas');
+  }
+}
+function comandaTotal() {
+  return currentComandaItems.reduce((s, it) => s + Number(it.price) * it.quantity, 0);
+}
+function renderDetailItems() {
+  const box = $('detail-items');
+  $('detail-total').textContent = brl(comandaTotal());
+  if (!currentComandaItems.length) {
+    box.innerHTML = `<p class="muted">Nenhum item ainda. Toque nos botões de comida e bebida abaixo para lançar.</p>`;
+    return;
+  }
+  // Agrupa por produto + status para a lista ficar limpa.
+  const groups = new Map();
+  currentComandaItems.forEach((it) => {
+    const k = it.product_id + '|' + it.status;
+    if (!groups.has(k)) groups.set(k, { ...it, ids: [it.id] });
+    else { const g = groups.get(k); g.quantity += it.quantity; g.ids.push(it.id); }
+  });
+  box.innerHTML = [...groups.values()].map((g) => {
+    const canEdit = g.status === 'aguardando';
+    return `<div class="order-line">
+      <div class="grow">
+        <div style="font-weight:700;">${esc(g.product_name)}</div>
+        <div class="muted" style="font-size:12px;">${brl(g.price)} cada &bull; ${g.station === 'bar' ? 'Bar' : 'Cozinha'}</div>
+        <span class="pill ${STATUS_CLASS[g.status]}">${STATUS_LABEL[g.status]}</span>
+      </div>
+      <div class="qty-ctl">
+        ${canEdit ? `<button class="qty-btn" data-dec="${g.ids[0]}" data-qty="${g.quantity}">&minus;</button>` : ''}
+        <span class="qty-num">${g.quantity}</span>
+        ${canEdit ? `<button class="qty-btn" data-inc="${g.ids[0]}">+</button>` : ''}
+      </div>
+      <div style="font-weight:800; min-width:76px; text-align:right;">${brl(Number(g.price) * g.quantity)}</div>
+    </div>`;
+  }).join('');
+  box.querySelectorAll('[data-inc]').forEach((b) =>
+    b.addEventListener('click', () => changeQty(b.dataset.inc, +1)));
+  box.querySelectorAll('[data-dec]').forEach((b) =>
+    b.addEventListener('click', () => changeQty(b.dataset.dec, -1)));
+}
+async function changeQty(itemId, delta) {
+  const item = currentComandaItems.find((i) => i.id === itemId);
+  if (!item || item.status !== 'aguardando') return;
+  try {
+    const next = item.quantity + delta;
+    if (next <= 0) {
+      await supabase.from('order_items').delete().eq('id', itemId);
+    } else {
+      await supabase.from('order_items').update({ quantity: next }).eq('id', itemId);
+    }
+    await loadComandaDetail();
+  } catch (e) { toast('Não foi possível ajustar: ' + e.message); }
+}
+function renderTotem() {
+  const mk = (p) => `<button class="totem-btn" data-product="${p.id}">
+      <span class="nm">${esc(p.name)}</span>
+      <span class="pr">${brl(p.price)}</span>
+      <span class="tag">${p.station === 'bar' ? 'Preparo: Bar' : 'Preparo: Cozinha'}</span>
+    </button>`;
+  $('totem-comida').innerHTML = products.filter((p) => p.type === 'comida')
+    .map(mk).join('') || `<p class="muted">Nenhum item de comida cadastrado.</p>`;
+  $('totem-bebida').innerHTML = products.filter((p) => p.type === 'bebida')
+    .map(mk).join('') || `<p class="muted">Nenhuma bebida cadastrada.</p>`;
+  document.querySelectorAll('.totem-btn').forEach((b) =>
+    b.addEventListener('click', () => addItem(b.dataset.product)));
+}
+async function addItem(productId) {
+  const p = products.find((x) => x.id === productId);
+  if (!p) return;
+  try {
+    // Se já existe o mesmo produto ainda aguardando, soma a quantidade.
+    const existing = currentComandaItems.find((i) => i.product_id === p.id && i.status === 'aguardando');
+    if (existing) {
+      await supabase.from('order_items').update({ quantity: existing.quantity + 1 }).eq('id', existing.id);
+    } else {
+      const { error } = await supabase.from('order_items').insert({
+        comanda_id: currentComandaId, product_id: p.id, product_name: p.name,
+        price: p.price, quantity: 1, station: p.station, status: 'aguardando'
+      });
+      if (error) throw error;
+    }
+    await loadComandaDetail();
+  } catch (e) { toast('Não foi possível lançar: ' + e.message); }
+}
+
+/* ---- Nova comanda: foto obrigatória antes de abrir ---- */
+function resetNewComanda() {
+  newPhotoData = null;
+  $('new-photo-area').classList.remove('hidden');
+  $('new-data-area').classList.add('hidden');
+  $('step1-ind').classList.add('active');
+  $('step2-ind').classList.remove('active', 'done');
+  $('new-table').value = '';
+  $('new-name').value = '';
+  $('photo-box').innerHTML = `<div class="ph-icon">&#9679;</div>
+    <p class="muted mt8">A foto do cliente é obrigatória para abrir a comanda.</p>
+    <button class="btn block mt16" id="btn-take-photo">Tirar foto</button>`;
+  $('btn-take-photo').addEventListener('click', () => openCamera((data) => {
+    if (data) setNewPhoto(data);
+  }));
+}
+function setNewPhoto(dataUrl) {
+  newPhotoData = dataUrl;
+  $('new-photo-area').classList.add('hidden');
+  $('new-data-area').classList.remove('hidden');
+  $('new-photo-preview').src = dataUrl;
+  $('step1-ind').classList.remove('active');
+  $('step1-ind').classList.add('done');
+  $('step2-ind').classList.add('active');
+}
+async function createComanda() {
+  if (!newPhotoData) { toast('Tire a foto do cliente antes de abrir a comanda.'); return; }
+  const table = $('new-table').value.trim();
+  const name = $('new-name').value.trim();
+  if (!name) { toast('Informe o nome do cliente.'); return; }
+  try {
+    const { data, error } = await supabase.from('comandas').insert({
+      customer_name: name, table_label: table, photo_data: newPhotoData,
+      status: 'aberta', opened_by: currentUser.user_id, opened_by_name: currentUser.name || currentUser.username
+    }).select('id').single();
+    if (error) throw error;
+    toast('Comanda aberta!');
+    resetNewComanda();
+    openComandaDetail(data.id);
+  } catch (e) { toast('Não foi possível abrir: ' + e.message); }
+}
+async function changeComandaPhoto() {
+  openCamera(async (data) => {
+    if (!data) return;
+    try {
+      await supabase.from('comandas').update({ photo_data: data }).eq('id', currentComandaId);
+      await loadComandaDetail();
+      toast('Foto atualizada.');
+    } catch (e) { toast('Não foi possível trocar a foto: ' + e.message); }
+  });
+}
+
+/* ---------------- Filas de preparo (Cozinha / Bar) ---------------- */
+function openQueue(station) {
+  currentQueueStation = station;
+  $('queue-title').textContent = station === 'bar' ? 'Bar' : 'Cozinha';
+  $('queue-sub').textContent = station === 'bar'
+    ? 'Pedidos para preparar no bar, na ordem de chegada.'
+    : 'Pedidos para preparar na cozinha, na ordem de chegada.';
+  showView('view-queue');
+  loadQueue();
+}
+async function loadQueue() {
+  const station = currentQueueStation;
+  try {
+    const { data, error } = await supabase.from('order_items')
+      .select('*, comandas(table_label, customer_name, photo_data)')
+      .eq('station', station).neq('status', 'entregue')
+      .order('created_at', { ascending: true });
+    if (error) throw error;
+    const items = data || [];
+    const box = $('queue-list');
+    if (!items.length) {
+      box.innerHTML = `<div class="empty">Fila vazia.<br>Nenhum pedido aguardando ${station === 'bar' ? 'no bar' : 'na cozinha'}.</div>`;
+      return;
+    }
+    box.innerHTML = items.map((it) => {
+      const c = it.comandas || {};
+      const next = NEXT_STATUS[it.status];
+      const late = (Date.now() - new Date(it.created_at).getTime()) > 15 * 60000 && it.status !== 'pronto';
+      return `<div class="card queue-item">
+        <div class="top">
+          <div class="grow">
+            <div class="pname">${esc(it.product_name)} &times; ${it.quantity}</div>
+            <div class="meta">${esc(c.table_label || '')} &bull; ${esc(c.customer_name || '')} &bull; pedido às ${timeHM(it.created_at)}</div>
+            <span class="pill ${STATUS_CLASS[it.status]}">${STATUS_LABEL[it.status]}</span>
+          </div>
+          <div class="wait ${late ? 'late' : ''}">${waitMinutes(it.created_at)}</div>
+        </div>
+        ${next ? `<button class="btn block mt8" data-advance="${it.id}" data-next="${next}">${NEXT_LABEL[it.status]}</button>` : ''}
+      </div>`;
+    }).join('');
+    box.querySelectorAll('[data-advance]').forEach((b) =>
+      b.addEventListener('click', () => advanceItem(b.dataset.advance, b.dataset.next)));
+  } catch (e) {
+    $('queue-list').innerHTML = `<div class="error">Não foi possível carregar a fila: ${esc(e.message)}</div>`;
+  }
+}
+async function advanceItem(id, next) {
+  try {
+    await supabase.from('order_items').update({ status: next }).eq('id', id);
+    await loadQueue();
+    updateBadges();
+  } catch (e) { toast('Não foi possível atualizar: ' + e.message); }
+}
+
+/* ---------------- Caixa ---------------- */
+async function loadCaixa() {
+  try {
+    const { data, error } = await supabase.from('comandas')
+      .select('*').eq('status', 'aberta').order('created_at', { ascending: false });
+    if (error) throw error;
+    const sel = $('close-select');
+    sel.innerHTML = (data || []).map((c) =>
+      `<option value="${c.id}">${esc(c.customer_name || 'Cliente')} — ${esc(c.table_label || '')}</option>`).join('')
+      || '<option value="">Nenhuma comanda aberta</option>';
+    if (closeComandaId && (data || []).some((c) => c.id === closeComandaId)) sel.value = closeComandaId;
+    closeComandaId = sel.value || null;
+    await renderCloseDetail();
+    await loadDaySummary();
+    await loadHistory();
+  } catch (e) {
+    $('close-detail').innerHTML = `<div class="error">Não foi possível carregar o caixa: ${esc(e.message)}</div>`;
+  }
+}
+async function renderCloseDetail() {
+  const box = $('close-detail');
+  if (!closeComandaId) { box.innerHTML = '<p class="muted mt8">Abra uma comanda para fechar a conta aqui.</p>'; return; }
+  const { data: items } = await supabase.from('order_items')
+    .select('*').eq('comanda_id', closeComandaId).order('created_at', { ascending: true });
+  const list = items || [];
+  const subtotal = list.reduce((s, it) => s + Number(it.price) * it.quantity, 0);
+  const fee = Math.max(0, subtotal * (closeFeePct / 100));
+  const total = Math.max(0, subtotal + fee - closeDiscount);
+  box.innerHTML = `
+    <div class="mt8">${list.map((it) => `<div class="summary-line"><span>${esc(it.product_name)} &times; ${it.quantity}</span><span>${brl(Number(it.price) * it.quantity)}</span></div>`).join('') || '<p class="muted">Sem itens lançados.</p>'}</div>
+    <div class="summary-line"><span>Subtotal</span><span>${brl(subtotal)}</span></div>
+    <div class="row mt8">
+      <div class="grow"><label for="close-fee">Taxa de serviço (%)</label>
+      <input type="number" id="close-fee" value="${closeFeePct}" min="0" max="100" step="1" inputmode="decimal"></div>
+      <div class="grow"><label for="close-discount">Desconto (R$)</label>
+      <input type="number" id="close-discount" value="${closeDiscount}" min="0" step="0.01" inputmode="decimal"></div>
+    </div>
+    <div class="summary-line"><span>Taxa de serviço (${closeFeePct}%)</span><span>${brl(fee)}</span></div>
+    <div class="summary-line"><span>Desconto</span><span>&minus; ${brl(closeDiscount)}</span></div>
+    <div class="summary-line total"><span>Total a pagar</span><span>${brl(total)}</span></div>
+    <label>Forma de pagamento</label>
+    <div class="pay-grid">${PAYMENTS.map((p) => `<button class="pay-btn ${p === closePayment ? 'selected' : ''}" data-pay="${p}">${p}</button>`).join('')}</div>
+    <button class="btn block big mt16" id="btn-confirm-close">Confirmar fechamento — ${brl(total)}</button>`;
+  $('close-fee').addEventListener('change', (e) => { closeFeePct = Math.max(0, Number(e.target.value) || 0); renderCloseDetail(); });
+  $('close-discount').addEventListener('change', (e) => { closeDiscount = Math.max(0, Number(e.target.value) || 0); renderCloseDetail(); });
+  box.querySelectorAll('[data-pay]').forEach((b) =>
+    b.addEventListener('click', () => { closePayment = b.dataset.pay; renderCloseDetail(); }));
+  $('btn-confirm-close').addEventListener('click', () => confirmClose(subtotal, fee, total));
+}
+async function confirmClose(subtotal, fee, total) {
+  if (!closeComandaId) return;
+  try {
+    const { error } = await supabase.from('comandas').update({
+      status: 'fechada', closed_at: new Date().toISOString(),
+      payment_method: closePayment, service_fee_pct: closeFeePct, discount: closeDiscount
+    }).eq('id', closeComandaId);
+    if (error) throw error;
+    toast(`Conta fechada: ${brl(total)} no ${closePayment}.`);
+    closeComandaId = null; closeFeePct = 10; closeDiscount = 0; closePayment = 'Pix';
+    await loadCaixa();
+    updateBadges();
+  } catch (e) { toast('Não foi possível fechar: ' + e.message); }
+}
+async function loadDaySummary() {
+  const start = new Date(); start.setHours(0, 0, 0, 0);
+  const { data: closed } = await supabase.from('comandas')
+    .select('*').eq('status', 'fechada').gte('closed_at', start.toISOString()).order('closed_at', { ascending: false });
+  const list = closed || [];
+  let total = 0, fees = 0, discounts = 0, byPay = {};
+  for (const c of list) {
+    const { data: items } = await supabase.from('order_items').select('price, quantity').eq('comanda_id', c.id);
+    const sub = (items || []).reduce((s, it) => s + Number(it.price) * it.quantity, 0);
+    const fee = sub * (Number(c.service_fee_pct || 0) / 100);
+    const t = Math.max(0, sub + fee - Number(c.discount || 0));
+    total += t; fees += fee; discounts += Number(c.discount || 0);
+    byPay[c.payment_method || '—'] = (byPay[c.payment_method || '—'] || 0) + t;
+  }
+  $('day-summary').innerHTML = `
+    <div class="summary-line"><span>Comandas fechadas hoje</span><span><b>${list.length}</b></span></div>
+    <div class="summary-line"><span>Taxas de serviço</span><span>${brl(fees)}</span></div>
+    <div class="summary-line"><span>Descontos</span><span>&minus; ${brl(discounts)}</span></div>
+    ${Object.entries(byPay).map(([k, v]) => `<div class="summary-line"><span>${esc(k)}</span><span>${brl(v)}</span></div>`).join('')}
+    <div class="summary-line total"><span>Total do dia</span><span>${brl(total)}</span></div>`;
+}
+async function loadHistory() {
+  const since = new Date(Date.now() - 30 * 24 * 3600 * 1000).toISOString();
+  const { data: closed } = await supabase.from('comandas')
+    .select('*').eq('status', 'fechada').gte('closed_at', since).order('closed_at', { ascending: false }).limit(100);
+  const box = $('history-list');
+  const list = closed || [];
+  if (!list.length) { box.innerHTML = '<p class="muted">Nenhuma conta fechada nos últimos 30 dias.</p>'; return; }
+  const totals = {};
+  const ids = list.map((c) => c.id);
+  const { data: items } = await supabase.from('order_items').select('comanda_id, price, quantity').in('comanda_id', ids);
+  (items || []).forEach((it) => {
+    totals[it.comanda_id] = (totals[it.comanda_id] || 0) + Number(it.price) * it.quantity;
+  });
+  box.innerHTML = list.map((c) => {
+    const sub = totals[c.id] || 0;
+    const total = Math.max(0, sub + sub * (Number(c.service_fee_pct || 0) / 100) - Number(c.discount || 0));
+    return `<div class="history-item">
+      <div><b>${esc(c.customer_name || 'Cliente')}</b> &bull; ${esc(c.table_label || '')}<br>
+      <span class="muted">${dateBR(c.closed_at)} às ${timeHM(c.closed_at)} &bull; ${esc(c.payment_method || '')}</span></div>
+      <div style="font-weight:800; white-space:nowrap;">${brl(total)}</div>
+    </div>`;
+  }).join('');
+}
+
+/* ---------------- Cardápio ---------------- */
+async function loadProducts() {
+  const { data } = await supabase.from('products').select('*').eq('active', true).order('name');
+  products = data || [];
+}
+async function loadCardapio() {
+  const { data } = await supabase.from('products').select('*').order('name');
+  const all = data || [];
+  const row = (p) => `<div class="card row">
+      <div class="grow"><b>${esc(p.name)}</b><div class="muted" style="font-size:12px;">${brl(p.price)} &bull; ${p.station === 'bar' ? 'Preparo: Bar' : 'Preparo: Cozinha'}${p.active ? '' : ' &bull; inativo'}</div></div>
+      <button class="btn-ghost small" data-edit="${p.id}">Editar</button>
+      <button class="btn-ghost small" data-toggle="${p.id}">${p.active ? 'Desativar' : 'Ativar'}</button>
+    </div>`;
+  $('products-comida').innerHTML = all.filter((p) => p.type === 'comida').map(row).join('') || '<p class="muted">Nenhum item de comida.</p>';
+  $('products-bebida').innerHTML = all.filter((p) => p.type === 'bebida').map(row).join('') || '<p class="muted">Nenhuma bebida.</p>';
+  document.querySelectorAll('[data-edit]').forEach((b) => b.addEventListener('click', () => {
+    const p = all.find((x) => x.id === b.dataset.edit);
+    $('product-id').value = p.id;
+    $('product-name').value = p.name;
+    $('product-price').value = p.price;
+    $('product-type').value = p.type;
+    $('product-station').value = p.station;
+    $('product-form-title').textContent = 'Editar produto';
+    $('btn-cancel-edit-product').classList.remove('hidden');
+    window.scrollTo(0, 0);
+  }));
+  document.querySelectorAll('[data-toggle]').forEach((b) => b.addEventListener('click', async () => {
+    const p = all.find((x) => x.id === b.dataset.toggle);
+    await supabase.from('products').update({ active: !p.active }).eq('id', p.id);
+    await loadProducts(); await loadCardapio();
+  }));
+}
+async function saveProduct() {
+  const id = $('product-id').value || null;
+  const name = $('product-name').value.trim();
+  const price = Number(String($('product-price').value).replace(',', '.'));
+  const type = $('product-type').value;
+  const station = $('product-station').value;
+  showError('product-error', '');
+  if (!name) { showError('product-error', 'Informe o nome do produto.'); return; }
+  if (!(price >= 0)) { showError('product-error', 'Informe um preço válido.'); return; }
+  try {
+    if (id) {
+      const { error } = await supabase.from('products').update({ name, price, type, station }).eq('id', id);
+      if (error) throw error;
+      toast('Produto atualizado.');
+    } else {
+      const { error } = await supabase.from('products').insert({ name, price, type, station });
+      if (error) throw error;
+      toast('Produto cadastrado.');
+    }
+    $('product-id').value = '';
+    $('product-name').value = '';
+    $('product-price').value = '';
+    $('product-form-title').textContent = 'Novo produto';
+    $('btn-cancel-edit-product').classList.add('hidden');
+    await loadProducts(); await loadCardapio();
+  } catch (e) { showError('product-error', 'Não foi possível salvar: ' + e.message); }
+}
+
+/* ---------------- Equipe ---------------- */
+async function loadTeam() {
+  try {
+    const rows = await rpc('fn_list_users', { p_token: sessionToken });
+    const box = $('team-list');
+    box.innerHTML = (rows || []).map((u) => `<div class="card">
+      <div class="row between">
+        <div><b>${esc(u.name || u.username)}</b> <span class="role-tag">${ROLE_LABEL[u.role] || u.role}</span>
+        <div class="muted" style="font-size:12px;">@${esc(u.username)} &bull; ${u.active ? 'ativo' : 'desativado'} &bull; desde ${dateBR(u.created_at)}</div></div>
+        <button class="btn-ghost small" data-active="${u.user_id}" data-on="${u.active ? '0' : '1'}">${u.active ? 'Desativar' : 'Ativar'}</button>
+      </div>
+      <div class="row mt8">
+        <input type="password" placeholder="Nova senha" data-pw="${u.user_id}" style="flex:1;">
+        <button class="btn secondary small" data-changepw="${u.user_id}">Trocar senha</button>
+      </div>
+    </div>`).join('') || '<p class="muted">Nenhum usuário.</p>';
+    box.querySelectorAll('[data-active]').forEach((b) => b.addEventListener('click', async () => {
+      await rpc('fn_set_user_active', { p_token: sessionToken, p_user_id: b.dataset.active, p_active: b.dataset.on === '1' });
+      toast('Acesso atualizado.');
+      loadTeam();
+    }));
+    box.querySelectorAll('[data-changepw]').forEach((b) => b.addEventListener('click', async () => {
+      const input = box.querySelector(`[data-pw="${b.dataset.changepw}"]`);
+      const pw = input.value;
+      if (!pw || pw.length < 4) { toast('A nova senha precisa ter pelo menos 4 caracteres.'); return; }
+      const salt = makeSalt();
+      const hash = await hashPassword(pw, salt);
+      await rpc('fn_change_password', { p_token: sessionToken, p_user_id: b.dataset.changepw, p_hash: hash, p_salt: salt });
+      toast('Senha trocada.');
+      input.value = '';
+    }));
+  } catch (e) {
+    $('team-list').innerHTML = `<div class="error">Não foi possível carregar a equipe: ${esc(e.message)}</div>`;
+  }
+}
+async function createUser() {
+  const name = $('team-name').value.trim();
+  const username = $('team-user').value.trim();
+  const role = $('team-role').value;
+  const pw = $('team-pass').value;
+  showError('team-error', '');
+  if (!name || !username || !pw) { showError('team-error', 'Preencha nome, usuário e senha.'); return; }
+  if (pw.length < 4) { showError('team-error', 'A senha precisa ter pelo menos 4 caracteres.'); return; }
+  try {
+    const salt = makeSalt();
+    const hash = await hashPassword(pw, salt);
+    await rpc('fn_create_user', { p_token: sessionToken, p_username: username, p_name: name, p_role: role, p_hash: hash, p_salt: salt });
+    $('team-name').value = ''; $('team-user').value = ''; $('team-pass').value = '';
+    toast('Usuário cadastrado.');
+    loadTeam();
+  } catch (e) { showError('team-error', 'Não foi possível cadastrar: ' + e.message); }
+}
+
+/* ---------------- Câmera (abre a câmera do aparelho) ---------------- */
+function openCamera(onPhoto) {
+  cameraResolve = onPhoto;
+  $('camera-modal').classList.remove('hidden');
+  startCamera();
+}
+async function startCamera() {
+  stopCameraStream();
+  const video = $('camera-video');
+  try {
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) throw new Error('sem câmera');
+    cameraStream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' }, audio: false });
+    video.srcObject = cameraStream;
+    await video.play();
+  } catch (e) {
+    // Reserva: se a câmera não abrir (permissão negada etc.), escolher arquivo.
+    $('camera-file-input').click();
+  }
+}
+function stopCameraStream() {
+  if (cameraStream) { cameraStream.getTracks().forEach((t) => t.stop()); cameraStream = null; }
+}
+function closeCamera() {
+  stopCameraStream();
+  $('camera-modal').classList.add('hidden');
+  if (cameraResolve) { const cb = cameraResolve; cameraResolve = null; cb(null); }
+}
+function capturePhoto() {
+  const video = $('camera-video');
+  const canvas = $('camera-canvas');
+  const maxSide = 800;
+  const scale = Math.min(1, maxSide / Math.max(video.videoWidth, video.videoHeight));
+  canvas.width = Math.round(video.videoWidth * scale);
+  canvas.height = Math.round(video.videoHeight * scale);
+  canvas.getContext('2d').drawImage(video, 0, 0, canvas.width, canvas.height);
+  const dataUrl = canvas.toDataURL('image/jpeg', 0.8);
+  stopCameraStream();
+  $('camera-modal').classList.add('hidden');
+  if (cameraResolve) { const cb = cameraResolve; cameraResolve = null; cb(dataUrl); }
+}
+function fileToPhoto(file) {
+  if (!file) return;
+  const reader = new FileReader();
+  reader.onload = () => {
+    const img = new Image();
+    img.onload = () => {
+      const canvas = $('camera-canvas');
+      const maxSide = 800;
+      const scale = Math.min(1, maxSide / Math.max(img.width, img.height));
+      canvas.width = Math.round(img.width * scale);
+      canvas.height = Math.round(img.height * scale);
+      canvas.getContext('2d').drawImage(img, 0, 0, canvas.width, canvas.height);
+      const dataUrl = canvas.toDataURL('image/jpeg', 0.8);
+      $('camera-modal').classList.add('hidden');
+      if (cameraResolve) { const cb = cameraResolve; cameraResolve = null; cb(dataUrl); }
+    };
+    img.src = reader.result;
+  };
+  reader.readAsDataURL(file);
+}
+
+/* ---------------- Realtime ---------------- */
+function subscribeRealtime() {
+  if (!supabase || realtimeChannel) return;
+  realtimeChannel = supabase.channel('comanda-live')
+    .on('postgres_changes', { event: '*', schema: 'public', table: 'comandas' }, scheduleRefresh)
+    .on('postgres_changes', { event: '*', schema: 'public', table: 'order_items' }, scheduleRefresh)
+    .on('postgres_changes', { event: '*', schema: 'public', table: 'products' }, scheduleRefresh)
+    .subscribe();
+}
+function scheduleRefresh() {
+  clearTimeout(refreshTimer);
+  refreshTimer = setTimeout(async () => {
+    await loadProducts();
+    updateBadges();
+    const visible = ['view-comandas', 'view-comanda', 'view-queue', 'view-caixa', 'view-cardapio', 'view-equipe']
+      .find((v) => !$(v).classList.contains('hidden'));
+    if (visible === 'view-comandas') loadComandas();
+    else if (visible === 'view-comanda') loadComandaDetail();
+    else if (visible === 'view-queue') loadQueue();
+    else if (visible === 'view-caixa') loadCaixa();
+    else if (visible === 'view-cardapio') loadCardapio();
+  }, 400);
+}
+
+/* ---------------- Ligações de eventos ---------------- */
+$('btn-login').addEventListener('click', doLogin);
+$('login-pass').addEventListener('keydown', (e) => { if (e.key === 'Enter') doLogin(); });
+$('btn-setup-admin').addEventListener('click', doSetupAdmin);
+$('btn-logout').addEventListener('click', doLogout);
+$('btn-new-comanda').addEventListener('click', () => { resetNewComanda(); showView('view-new-comanda'); });
+$('btn-cancel-new').addEventListener('click', () => showView('view-comandas'));
+$('btn-open-comanda').addEventListener('click', createComanda);
+$('btn-retake-photo').addEventListener('click', () => openCamera((data) => { if (data) setNewPhoto(data); }));
+$('btn-back-comandas').addEventListener('click', () => showView('view-comandas'));
+$('btn-change-photo').addEventListener('click', changeComandaPhoto);
+$('btn-to-close').addEventListener('click', () => {
+  closeComandaId = currentComandaId; closeFeePct = 10; closeDiscount = 0; closePayment = 'Pix';
+  showView('view-caixa');
+});
+$('close-select').addEventListener('change', (e) => { closeComandaId = e.target.value || null; renderCloseDetail(); });
+$('btn-save-product').addEventListener('click', saveProduct);
+$('btn-cancel-edit-product').addEventListener('click', () => {
+  $('product-id').value = ''; $('product-name').value = ''; $('product-price').value = '';
+  $('product-form-title').textContent = 'Novo produto';
+  $('btn-cancel-edit-product').classList.add('hidden');
+});
+$('btn-create-user').addEventListener('click', createUser);
+$('btn-capture').addEventListener('click', capturePhoto);
+$('btn-camera-cancel').addEventListener('click', closeCamera);
+$('btn-camera-file').addEventListener('click', () => $('camera-file-input').click());
+$('camera-file-input').addEventListener('change', (e) => fileToPhoto(e.target.files[0]));
+
+/* ---------------- Inicialização ---------------- */
+(async function init() {
+  if (!initSupabase()) { showView('view-setup'); return; }
+  const hasSession = await checkSession();
+  if (hasSession) { await loadProducts(); updateBadges(); routeByRole(); return; }
+  // Sem sessão: login ou primeiro acesso (criar admin).
+  try {
+    const hasUsers = await rpc('fn_has_users', {});
+    if (!hasUsers) {
+      $('auth-title').textContent = 'Primeiro acesso';
+      $('auth-setup').classList.remove('hidden');
+      $('auth-login').classList.add('hidden');
+    }
+  } catch (e) {
+    showError('auth-error', 'Não foi possível falar com o banco: ' + e.message);
+  }
+  showView('view-auth');
+})();
+</script>
+</body>
+</html>
