@@ -393,6 +393,7 @@
     <h3>Itens da comanda</h3>
     <div class="card" id="detail-items"></div>
     <button class="btn secondary block mt8" id="btn-print-check">Imprimir conferência (PDF)</button>
+    <button class="btn block mt8" id="btn-print-thermal">Imprimir na térmica</button>
     <div class="total-box">
       <div><div class="lbl">Total da comanda</div><div class="val" id="detail-total">R$ 0,00</div></div>
       <button class="btn" id="btn-to-close">Fechar conta</button>
@@ -892,6 +893,135 @@ async function loadComandaDetail() {
 function comandaTotal() {
   return currentComandaItems.reduce((s, it) => s + Number(it.price) * it.quantity, 0);
 }
+/* ---------------- Impressão térmica Bluetooth (LT-8359) ---------------- */
+const THERMAL_SERVICES = [
+  '000018f0-0000-1000-8000-00805f9a34fb',
+  '49535343-fe7d-4ae5-8fa9-9fafd205e455',
+  '0000ff00-0000-1000-8000-00805f9a34fb'
+];
+const THERMAL_CHARS = [
+  '00002af1-0000-1000-8000-00805f9a34fb',
+  '49535343-8841-43f4-a8d4-ecbe34729bb3',
+  '0000ff01-0000-1000-8000-00805f9a34fb',
+  '0000ff02-0000-1000-8000-00805f9a34fb'
+];
+let thermalDevice = null;
+let thermalChar = null;
+
+function stripAccents(s) {
+  return (s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^\x20-\x7E]/g, '');
+}
+function thermalLine(left, right) {
+  const W = 32;
+  const l = stripAccents(String(left));
+  const r = stripAccents(String(right));
+  if (l.length + r.length >= W) return l.slice(0, Math.max(0, W - r.length - 1)) + ' ' + r + '\n';
+  return l + ' '.repeat(W - l.length - r.length) + r + '\n';
+}
+function buildThermalReceipt() {
+  const enc = new TextEncoder();
+  const bytes = [];
+  const push = (...b) => bytes.push(...b);
+  const text = (s) => bytes.push(...enc.encode(stripAccents(s)));
+  push(0x1B, 0x40);
+  push(0x1B, 0x61, 0x01);
+  push(0x1D, 0x21, 0x11); text('BAR DO FIRMA\n'); push(0x1D, 0x21, 0x00);
+  text('Candeias Blues Bar - Ibitipoca\n');
+  text('Conferencia da comanda\n');
+  text('--------------------------------\n');
+  push(0x1B, 0x61, 0x00);
+  text(`Cliente: ${currentComanda.customer_name || 'Cliente'}\n`);
+  text(`Mesa: ${currentComanda.table_label || '-'}\n`);
+  text(`Aberta as ${timeHM(currentComanda.created_at)}\n`);
+  text('--------------------------------\n');
+  const groups = new Map();
+  currentComandaItems.forEach((it) => {
+    const k = it.product_id || it.product_name;
+    if (!groups.has(k)) groups.set(k, { name: it.product_name, price: Number(it.price), qty: 0 });
+    groups.get(k).qty += it.quantity;
+  });
+  groups.forEach((g) => { text(thermalLine(`${g.qty}x ${g.name}`, brl(g.price * g.qty))); });
+  text('--------------------------------\n');
+  const subtotal = comandaTotal();
+  const feePct = Number(currentComanda.service_fee_pct || 10);
+  const fee = subtotal * feePct / 100;
+  const discount = Number(currentComanda.discount || 0);
+  const total = subtotal + fee - discount;
+  text(thermalLine('Subtotal', brl(subtotal)));
+  text(thermalLine(`Taxa de servico (${feePct}%)`, brl(fee)));
+  if (discount) text(thermalLine('Desconto', '- ' + brl(discount)));
+  push(0x1B, 0x45, 0x01); text(thermalLine('TOTAL', brl(total))); push(0x1B, 0x45, 0x00);
+  text('--------------------------------\n');
+  push(0x1B, 0x61, 0x01);
+  text('Confira os itens antes de pagar.\nObrigado e volte sempre!\n');
+  push(0x1B, 0x64, 0x05);
+  return new Uint8Array(bytes);
+}
+async function findThermalCharacteristic(server) {
+  for (const svcUuid of THERMAL_SERVICES) {
+    try {
+      const service = await server.getPrimaryService(svcUuid);
+      for (const chUuid of THERMAL_CHARS) {
+        try { return await service.getCharacteristic(chUuid); } catch (e) { /* proxima */ }
+      }
+      const chars = await service.getCharacteristics();
+      const writable = chars.find((c) => c.properties.writeWithoutResponse || c.properties.write);
+      if (writable) return writable;
+    } catch (e) { /* proximo servico */ }
+  }
+  return null;
+}
+async function connectThermal() {
+  if (!('bluetooth' in navigator)) { toast('Este aparelho/navegador não suporta Bluetooth. Abra o sistema no Chrome.'); return false; }
+  try {
+    let device = null;
+    const savedId = localStorage.getItem('bf_printer_id');
+    if (savedId) {
+      try {
+        const devices = await navigator.bluetooth.getDevices();
+        device = devices.find((d) => d.id === savedId) || null;
+      } catch (e) { /* getDevices sem suporte */ }
+    }
+    if (!device) {
+      toast('Escolha a impressora LT-8359 na lista.');
+      device = await navigator.bluetooth.requestDevice({ acceptAllDevices: true, optionalServices: THERMAL_SERVICES });
+      try { localStorage.setItem('bf_printer_id', device.id); } catch (e) { /* sem salvar */ }
+    }
+    thermalDevice = device;
+    toast('Conectando na impressora...');
+    const server = await device.gatt.connect();
+    thermalChar = await findThermalCharacteristic(server);
+    if (!thermalChar) { toast('Impressora conectada, mas não achei o canal de impressão. Use o PDF.'); return false; }
+    return true;
+  } catch (e) {
+    if (e && e.name === 'NotFoundError') toast('Nenhuma impressora escolhida.');
+    else toast('Não foi possível conectar: ' + (e.message || e));
+    return false;
+  }
+}
+async function printThermal() {
+  if (!currentComanda || !currentComandaItems.length) { toast('Comanda sem itens para imprimir.'); return; }
+  try {
+    if (!thermalChar || !thermalDevice || !thermalDevice.gatt.connected) {
+      const ok = await connectThermal();
+      if (!ok) return;
+    }
+    toast('Imprimindo...');
+    const data = buildThermalReceipt();
+    const CHUNK = 64;
+    for (let i = 0; i < data.length; i += CHUNK) {
+      const slice = data.slice(i, i + CHUNK);
+      if (thermalChar.writeValueWithoutResponse) await thermalChar.writeValueWithoutResponse(slice);
+      else await thermalChar.writeValue(slice);
+      await new Promise((r) => setTimeout(r, 40));
+    }
+    toast('Impresso na térmica!');
+  } catch (e) {
+    thermalChar = null;
+    toast('Falha ao imprimir: ' + (e.message || e) + ' Tente o PDF.');
+  }
+}
+
 /* ---------------- Impressão (conferência da comanda) ---------------- */
 function printCheck() {
   if (!currentComanda || !currentComandaItems.length) { toast('Comanda sem itens para imprimir.'); return; }
@@ -1700,6 +1830,7 @@ $('btn-open-comanda').addEventListener('click', createComanda);
 $('btn-retake-photo').addEventListener('click', () => openCamera((data) => { if (data) setNewPhoto(data); }));
 $('btn-back-comandas').addEventListener('click', () => showView('view-comandas'));
 $('btn-print-check').addEventListener('click', printCheck);
+$('btn-print-thermal').addEventListener('click', printThermal);
 $('btn-change-photo').addEventListener('click', changeComandaPhoto);
 $('btn-to-close').addEventListener('click', () => {
   closeComandaId = currentComandaId; closeFeePct = 10; closeDiscount = 0; closePayment = 'Pix';
