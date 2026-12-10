@@ -928,48 +928,52 @@ function stripAccents(s) {
   return (s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^\x20-\x7E]/g, '');
 }
 function thermalLine(left, right) {
-  const W = 32;
+  const W = 24;
   const l = stripAccents(String(left));
   const r = stripAccents(String(right));
-  if (l.length + r.length >= W) return l.slice(0, Math.max(0, W - r.length - 1)) + ' ' + r + '\n';
-  return l + ' '.repeat(W - l.length - r.length) + r + '\n';
+  if (l.length + r.length >= W) return l.slice(0, Math.max(0, W - r.length - 1)) + ' ' + r + '\r\n';
+  return l + ' '.repeat(W - l.length - r.length) + r + '\r\n';
 }
 function buildThermalReceipt() {
   const enc = new TextEncoder();
   const bytes = [];
   const push = (...b) => bytes.push(...b);
   const text = (s) => bytes.push(...enc.encode(stripAccents(s)));
-  push(0x1B, 0x40);
-  push(0x1B, 0x61, 0x01);
-  push(0x1D, 0x21, 0x11); text('BAR DO FIRMA\n'); push(0x1D, 0x21, 0x00);
-  text('Candeias Blues Bar - Ibitipoca\n');
-  text('Conferencia da comanda\n');
-  text('--------------------------------\n');
-  push(0x1B, 0x61, 0x00);
-  text(`Cliente: ${currentComanda.customer_name || 'Cliente'}\n`);
-  text(`Mesa: ${currentComanda.table_label || '-'}\n`);
-  text(`Aberta as ${timeHM(currentComanda.created_at)}\n`);
-  text('--------------------------------\n');
+  push(0x1B, 0x40); // init
+  push(0x1B, 0x61, 0x01); // centralizado
+  push(0x1B, 0x45, 0x01); text('BAR DO FIRMA\r\n'); push(0x1B, 0x45, 0x00);
+  text('Candeias Blues Bar\r\n');
+  text('Ibitipoca - MG\r\n');
+  text('Conferencia da comanda\r\n');
+  text('------------------------\r\n');
+  push(0x1B, 0x61, 0x00); // esquerda
+  text(`Cliente: ${currentComanda.customer_name || 'Cliente'}\r\n`);
+  text(`Mesa: ${currentComanda.table_label || '-'}\r\n`);
+  text(`Aberta as ${timeHM(currentComanda.created_at)}\r\n`);
+  text('------------------------\r\n');
   const groups = new Map();
   currentComandaItems.forEach((it) => {
     const k = it.product_id || it.product_name;
     if (!groups.has(k)) groups.set(k, { name: it.product_name, price: Number(it.price), qty: 0 });
     groups.get(k).qty += it.quantity;
   });
-  groups.forEach((g) => { text(thermalLine(`${g.qty}x ${g.name}`, brl(g.price * g.qty))); });
-  text('--------------------------------\n');
+  groups.forEach((g) => {
+    text(`${g.qty}x ${stripAccents(g.name)}`.slice(0, 24) + '\r\n');
+    text(thermalLine('', brl(g.price * g.qty)));
+  });
+  text('------------------------\r\n');
   const subtotal = comandaTotal();
   const feePct = Number(currentComanda.service_fee_pct || 10);
   const fee = subtotal * feePct / 100;
   const discount = Number(currentComanda.discount || 0);
   const total = subtotal + fee - discount;
   text(thermalLine('Subtotal', brl(subtotal)));
-  text(thermalLine(`Taxa de servico (${feePct}%)`, brl(fee)));
+  text(thermalLine(`Taxa (${feePct}%)`, brl(fee)));
   if (discount) text(thermalLine('Desconto', '- ' + brl(discount)));
   push(0x1B, 0x45, 0x01); text(thermalLine('TOTAL', brl(total))); push(0x1B, 0x45, 0x00);
-  text('--------------------------------\n');
+  text('------------------------\r\n');
   push(0x1B, 0x61, 0x01);
-  text('Confira os itens antes de pagar.\nObrigado e volte sempre!\n');
+  text('Confira os itens antes\r\nde pagar.\r\nObrigado e volte sempre!\r\n');
   push(0x1B, 0x64, 0x05);
   return new Uint8Array(bytes);
 }
@@ -1024,12 +1028,12 @@ async function printThermal() {
     }
     toast('Imprimindo...');
     const data = buildThermalReceipt();
-    const CHUNK = 64;
+    const CHUNK = 32;
     for (let i = 0; i < data.length; i += CHUNK) {
       const slice = data.slice(i, i + CHUNK);
       if (thermalChar.writeValueWithoutResponse) await thermalChar.writeValueWithoutResponse(slice);
       else await thermalChar.writeValue(slice);
-      await new Promise((r) => setTimeout(r, 40));
+      await new Promise((r) => setTimeout(r, 100));
     }
     toast('Impresso na térmica!');
   } catch (e) {
