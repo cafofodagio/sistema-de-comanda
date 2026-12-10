@@ -10,6 +10,6 @@
 // interno (usuário e senha do bar, aba Equipe).
 // ============================================================
 window.COMANDA_CONFIG = {
-  SUPABASE_URL: 'https://SEU-PROJETO.supabase.co',
-  SUPABASE_ANON_KEY: 'SUA-ANON-KEY'
+  SUPABASE_URL: 'https://imfmpildgkhfzmaptbii.supabase.co',
+  SUPABASE_ANON_KEY: 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImltZm1waWxkZ2toZnptYXB0YmlpIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTY4NjQ1MjAsImV4cCI6MjExMjQ0MDUyMH0.U7JVVdlcjEhXz91nxvI3SrZP-OyyqVOxVWRDTtbe-e4'
 };
