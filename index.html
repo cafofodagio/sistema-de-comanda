@@ -980,6 +980,7 @@ function buildThermalReceipt() {
   line('Confira os itens antes');
   line('de pagar.');
   line('Obrigado e volte sempre!');
+  push(0x1B, 0x45, 0x01); text('FIRMA VIVE'); push(0x1B, 0x45, 0x00); push(0x1B, 0x64, 0x01);
   push(0x1B, 0x64, 0x05);
   return new Uint8Array(bytes);
 }
@@ -1083,7 +1084,8 @@ function printCheck() {
       <tr><td><b>TOTAL</b></td><td class="r"><b>${brl(total)}</b></td></tr>
     </table>
     <hr>
-    <div class="pc">Confira os itens antes de pagar.<br>Obrigado e volte sempre!</div>`;
+    <div class="pc">Confira os itens antes de pagar.<br>Obrigado e volte sempre!</div>
+    <div class="pc"><b>FIRMA VIVE</b></div>`;
   window.print();
 }
 function renderDetailItems() {
