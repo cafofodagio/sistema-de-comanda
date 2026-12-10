@@ -931,26 +931,30 @@ function thermalLine(left, right) {
   const W = 24;
   const l = stripAccents(String(left));
   const r = stripAccents(String(right));
-  if (l.length + r.length >= W) return l.slice(0, Math.max(0, W - r.length - 1)) + ' ' + r + '\r\n';
-  return l + ' '.repeat(W - l.length - r.length) + r + '\r\n';
+  if (l.length + r.length >= W) return l.slice(0, Math.max(0, W - r.length - 1)) + ' ' + r;
+  return l + ' '.repeat(W - l.length - r.length) + r;
 }
 function buildThermalReceipt() {
   const enc = new TextEncoder();
   const bytes = [];
   const push = (...b) => bytes.push(...b);
   const text = (s) => bytes.push(...enc.encode(stripAccents(s)));
+  // A LT-8359 ignora o LF (0x0A): as linhas fluem sem quebrar e a
+  // impressora corta no meio das palavras. Por isso cada linha termina
+  // com ESC d 1 (imprime e avança uma linha) em vez de '\n'.
+  const line = (s) => { text(s); push(0x1B, 0x64, 0x01); };
   push(0x1B, 0x40); // init
   push(0x1B, 0x61, 0x01); // centralizado
-  push(0x1B, 0x45, 0x01); text('BAR DO FIRMA\r\n'); push(0x1B, 0x45, 0x00);
-  text('Candeias Blues Bar\r\n');
-  text('Ibitipoca - MG\r\n');
-  text('Conferencia da comanda\r\n');
-  text('------------------------\r\n');
+  push(0x1B, 0x45, 0x01); text('BAR DO FIRMA'); push(0x1B, 0x45, 0x00); push(0x1B, 0x64, 0x01);
+  line('Candeias Blues Bar');
+  line('Ibitipoca - MG');
+  line('Conferencia da comanda');
+  line('------------------------');
   push(0x1B, 0x61, 0x00); // esquerda
-  text(`Cliente: ${currentComanda.customer_name || 'Cliente'}\r\n`);
-  text(`Mesa: ${currentComanda.table_label || '-'}\r\n`);
-  text(`Aberta as ${timeHM(currentComanda.created_at)}\r\n`);
-  text('------------------------\r\n');
+  line(`Cliente: ${currentComanda.customer_name || 'Cliente'}`);
+  line(`Mesa: ${currentComanda.table_label || '-'}`);
+  line(`Aberta as ${timeHM(currentComanda.created_at)}`);
+  line('------------------------');
   const groups = new Map();
   currentComandaItems.forEach((it) => {
     const k = it.product_id || it.product_name;
@@ -958,22 +962,24 @@ function buildThermalReceipt() {
     groups.get(k).qty += it.quantity;
   });
   groups.forEach((g) => {
-    text(`${g.qty}x ${stripAccents(g.name)}`.slice(0, 24) + '\r\n');
-    text(thermalLine('', brl(g.price * g.qty)));
+    line(`${g.qty}x ${stripAccents(g.name)}`.slice(0, 24));
+    line(thermalLine('', brl(g.price * g.qty)));
   });
-  text('------------------------\r\n');
+  line('------------------------');
   const subtotal = comandaTotal();
   const feePct = Number(currentComanda.service_fee_pct || 10);
   const fee = subtotal * feePct / 100;
   const discount = Number(currentComanda.discount || 0);
   const total = subtotal + fee - discount;
-  text(thermalLine('Subtotal', brl(subtotal)));
-  text(thermalLine(`Taxa (${feePct}%)`, brl(fee)));
-  if (discount) text(thermalLine('Desconto', '- ' + brl(discount)));
-  push(0x1B, 0x45, 0x01); text(thermalLine('TOTAL', brl(total))); push(0x1B, 0x45, 0x00);
-  text('------------------------\r\n');
+  line(thermalLine('Subtotal', brl(subtotal)));
+  line(thermalLine(`Taxa (${feePct}%)`, brl(fee)));
+  if (discount) line(thermalLine('Desconto', '- ' + brl(discount)));
+  push(0x1B, 0x45, 0x01); line(thermalLine('TOTAL', brl(total))); push(0x1B, 0x45, 0x00);
+  line('------------------------');
   push(0x1B, 0x61, 0x01);
-  text('Confira os itens antes\r\nde pagar.\r\nObrigado e volte sempre!\r\n');
+  line('Confira os itens antes');
+  line('de pagar.');
+  line('Obrigado e volte sempre!');
   push(0x1B, 0x64, 0x05);
   return new Uint8Array(bytes);
 }
