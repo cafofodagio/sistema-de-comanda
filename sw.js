@@ -1,4 +1,4 @@
-// Service worker do Sistema de Comanda — Bar do Firma.
+// Service worker do Sistema de Comanda — Bar do Firma. Versão 2.
 // Recebe as notificações push (pedido novo / pedido pronto) e mostra o
 // aviso no aparelho mesmo com o aplicativo fechado ou em segundo plano.
 self.addEventListener('push', (event) => {
@@ -6,13 +6,14 @@ self.addEventListener('push', (event) => {
   try { data = event.data ? event.data.json() : {}; } catch (e) { /* sem dados */ }
   const title = data.title || 'Bar do Firma';
   const body = data.body || 'Novo pedido';
-  const tag = data.tag || 'comanda';
+  const tag = data.tag || ('comanda-' + Date.now());
   event.waitUntil(
     self.registration.showNotification(title, {
       body,
       tag,
       vibrate: [300, 100, 300, 100, 300],
-      requireInteraction: false
+      requireInteraction: false,
+      silent: false
     })
   );
 });
