@@ -265,6 +265,15 @@
   }
   #toast.show{opacity:1; transform:translateX(-50%) translateY(0);}
 
+  /* ---------- Notificação de texto ---------- */
+  #notify-stack{position:fixed; top:8px; left:12px; right:12px; z-index:70; display:flex; flex-direction:column; gap:8px; pointer-events:none;}
+  .notify-card{pointer-events:auto; background:var(--amber); color:#1a110a; border-radius:12px; padding:12px 14px; box-shadow:0 4px 16px rgba(0,0,0,.45); display:flex; gap:10px; align-items:flex-start; animation:notifyIn .25s ease-out;}
+  @keyframes notifyIn{from{opacity:0; transform:translateY(-8px);} to{opacity:1; transform:translateY(0);}}
+  .notify-card .nt-body{flex:1; min-width:0;}
+  .notify-card .nt-title{font-weight:800; font-size:15px;}
+  .notify-card .nt-text{font-size:14px; margin-top:2px;}
+  .notify-card .nt-close{background:none; border:none; font-size:18px; line-height:1; color:#1a110a; cursor:pointer; padding:2px 4px;}
+
   .setup-box{
     background:var(--panel); border:1px solid var(--amber); border-radius:14px;
     padding:16px; font-size:14px; line-height:1.7; margin-top:12px;
@@ -292,6 +301,8 @@
     <button class="btn-ghost" id="btn-logout">Sair</button>
   </div>
 </header>
+
+<div id="notify-stack"></div>
 
 <main id="app">
 
@@ -1736,6 +1747,30 @@ function playSound(kind, force) {
   } catch (e) { /* ignora */ }
 }
 function updateSoundBtn() { const b = $('btn-sound'); if (b) b.textContent = soundOn ? 'Som: ON' : 'Som: OFF'; }
+/* Notificação de texto dentro do app: faixa âmbar no topo da tela, com
+   título, detalhe e botão de fechar. Funciona mesmo com o som desligado
+   ou o celular no silencioso; some sozinha após 20s. */
+function showTextNotification(title, body) {
+  const stack = $('notify-stack');
+  if (!stack) return;
+  const card = document.createElement('div');
+  card.className = 'notify-card';
+  card.innerHTML = `<div class="nt-body"><div class="nt-title">${esc(title)}</div><div class="nt-text">${esc(body)}</div></div><button class="nt-close" aria-label="Fechar">✕</button>`;
+  card.querySelector('.nt-close').addEventListener('click', () => card.remove());
+  stack.prepend(card);
+  while (stack.children.length > 3) stack.lastElementChild.remove();
+  setTimeout(() => card.remove(), 20000);
+}
+const comandaTableCache = new Map();
+async function mesaOf(comandaId) {
+  if (comandaTableCache.has(comandaId)) return comandaTableCache.get(comandaId);
+  try {
+    const { data } = await supabase.from('comandas').select('table_label').eq('id', comandaId).single();
+    const t = data ? data.table_label || '' : '';
+    comandaTableCache.set(comandaId, t);
+    return t;
+  } catch (e) { return ''; }
+}
 const itemStatus = new Map();
 function onOrderItemsChange(payload) {
   scheduleRefresh();
@@ -1746,12 +1781,22 @@ function onOrderItemsChange(payload) {
       itemStatus.set(payload.new.id, payload.new.status);
       const st = payload.new.station;
       if ((st === 'cozinha' && (roles.includes('cozinha') || roles.includes('admin'))) ||
-          (st === 'bar' && (roles.includes('bar') || roles.includes('admin')))) playSound('new');
+          (st === 'bar' && (roles.includes('bar') || roles.includes('admin')))) {
+        playSound('new');
+        mesaOf(payload.new.comanda_id).then((mesa) => showTextNotification(
+          `Novo pedido — ${st === 'bar' ? 'Bar' : 'Cozinha'}`,
+          `${payload.new.product_name} x${payload.new.quantity}${mesa ? ' · ' + mesa : ''}`));
+      }
     } else if (payload.eventType === 'UPDATE' && payload.new) {
       const prev = itemStatus.get(payload.new.id);
       itemStatus.set(payload.new.id, payload.new.status);
       if (payload.new.status === 'pronto' && prev !== 'pronto' &&
-          (roles.includes('garcom') || roles.includes('admin'))) playSound('ready');
+          (roles.includes('garcom') || roles.includes('admin'))) {
+        playSound('ready');
+        mesaOf(payload.new.comanda_id).then((mesa) => showTextNotification(
+          'Pedido pronto',
+          `${payload.new.product_name} x${payload.new.quantity}${mesa ? ' · ' + mesa : ''}`));
+      }
     }
   } catch (e) { /* ignora */ }
 }
