@@ -410,6 +410,8 @@
       <div><div class="lbl">Total da comanda</div><div class="val" id="detail-total">R$ 0,00</div></div>
       <button class="btn" id="btn-to-close">Fechar conta</button>
     </div>
+    <h3 style="margin-bottom:6px;">Lançar item</h3>
+    <input type="search" id="totem-search" placeholder="Procurar item por nome..." autocomplete="off" style="margin-bottom:4px;">
     <h3 id="totem-title-comida">Comida</h3>
     <div class="totem-grid" id="totem-comida"></div>
     <h3 id="totem-title-bebida">Bebida</h3>
@@ -905,12 +907,14 @@ async function loadComandaDetail() {
       : `${c.table_label || ''} · aberta às ${timeHM(c.created_at)} · por ${c.opened_by_name || ''}`;
     $('btn-to-close').style.display = detailReadOnly ? 'none' : '';
     $('btn-change-photo').style.display = detailReadOnly ? 'none' : '';
-    ['totem-title-comida', 'totem-comida', 'totem-title-bebida', 'totem-bebida'].forEach((id) => { const el = $(id); if (el) el.style.display = detailReadOnly ? 'none' : ''; });
+    ['totem-search', 'totem-title-comida', 'totem-comida', 'totem-title-bebida', 'totem-bebida'].forEach((id) => { const el = $(id); if (el) el.style.display = detailReadOnly ? 'none' : ''; });
     renderDetailItems();
     if (detailReadOnly) {
       const sub = comandaTotal();
       $('detail-total').textContent = brl(Math.max(0, sub + sub * (Number(c.service_fee_pct || 0) / 100) - Number(c.discount || 0)));
     }
+    totemSearch = '';
+    const ts = $('totem-search'); if (ts) ts.value = '';
     renderTotem();
   } catch (e) {
     toast('Não foi possível abrir a comanda: ' + e.message);
@@ -1150,19 +1154,31 @@ async function changeQty(itemId, delta) {
     await loadComandaDetail();
   } catch (e) { toast('Não foi possível ajustar: ' + e.message); }
 }
+let totemSearch = '';
 function renderTotem() {
+  const q = stripAccents(totemSearch.trim().toLowerCase());
+  const match = (p) => !q || stripAccents(p.name.toLowerCase()).includes(q);
+  const comida = products.filter((p) => p.type === 'comida' && match(p));
+  const bebida = products.filter((p) => p.type === 'bebida' && match(p));
   const mk = (p) => `<button class="totem-btn" data-product="${p.id}">
       <span class="nm">${esc(p.name)}</span>
       <span class="pr">${brl(p.price)}</span>
       <span class="tag">${p.station === 'bar' ? 'Preparo: Bar' : 'Preparo: Cozinha'}</span>
     </button>`;
-  $('totem-comida').innerHTML = products.filter((p) => p.type === 'comida')
-    .map(mk).join('') || `<p class="muted">Nenhum item de comida cadastrado.</p>`;
-  $('totem-bebida').innerHTML = products.filter((p) => p.type === 'bebida')
-    .map(mk).join('') || `<p class="muted">Nenhuma bebida cadastrada.</p>`;
+  $('totem-comida').innerHTML = comida.map(mk).join('') || `<p class="muted">${q ? 'Nenhum item com esse nome.' : 'Nenhum item de comida cadastrado.'}</p>`;
+  $('totem-bebida').innerHTML = bebida.map(mk).join('') || `<p class="muted">${q ? 'Nenhum item com esse nome.' : 'Nenhuma bebida cadastrada.'}</p>`;
+  if (!detailReadOnly) {
+    const showComida = !q || comida.length > 0;
+    const showBebida = !q || bebida.length > 0;
+    $('totem-title-comida').style.display = showComida ? '' : 'none';
+    $('totem-comida').style.display = showComida ? '' : 'none';
+    $('totem-title-bebida').style.display = showBebida ? '' : 'none';
+    $('totem-bebida').style.display = showBebida ? '' : 'none';
+  }
   document.querySelectorAll('.totem-btn').forEach((b) =>
     b.addEventListener('click', () => addItem(b.dataset.product)));
 }
+$('totem-search').addEventListener('input', (e) => { totemSearch = e.target.value; renderTotem(); });
 async function addItem(productId) {
   const p = products.find((x) => x.id === productId);
   if (!p) return;
