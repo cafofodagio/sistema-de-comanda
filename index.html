@@ -1841,7 +1841,10 @@ async function updatePushBtn() {
     b.textContent = sub ? 'Notificações: ON' : 'Notificações: OFF';
   } catch (e) { b.textContent = 'Notificações'; }
 }
+let pushBusy = false;
 async function enablePush(silent) {
+  if (pushBusy) return;
+  pushBusy = true;
   try {
     if (!('Notification' in window) || !('serviceWorker' in navigator)) { if (!silent) toast('Este aparelho não suporta notificações.'); return; }
     if (Notification.permission === 'denied') { if (!silent) toast('Notificação bloqueada. Ative nas configurações do navegador.'); return; }
@@ -1861,6 +1864,27 @@ async function enablePush(silent) {
     if (!silent) toast('Notificações ativadas neste aparelho.');
     updatePushBtn();
   } catch (e) { if (!silent) toast('Não foi possível ativar: ' + e.message); }
+  finally { pushBusy = false; }
+}
+async function disablePush() {
+  try {
+    const reg = await navigator.serviceWorker.ready;
+    const sub = await reg.pushManager.getSubscription();
+    if (sub) {
+      await supabase.from('push_subscriptions').delete().eq('endpoint', sub.endpoint);
+      await sub.unsubscribe();
+    }
+    toast('Notificações desligadas neste aparelho.');
+    updatePushBtn();
+  } catch (e) { toast('Não foi possível desligar: ' + e.message); }
+}
+async function togglePush() {
+  try {
+    const reg = await navigator.serviceWorker.ready;
+    const sub = await reg.pushManager.getSubscription();
+    if (sub) await disablePush();
+    else await enablePush(false);
+  } catch (e) { await enablePush(false); }
 }
 async function setupPush() {
   if (await registerSW()) { updatePushBtn(); enablePush(true); }
@@ -1910,7 +1934,7 @@ $('btn-sound').addEventListener('click', () => {
   if (soundOn) playSound('new');
 });
 $('btn-sound-test').addEventListener('click', () => { playSound('new', true); });
-$('btn-push').addEventListener('click', () => enablePush(false));
+$('btn-push').addEventListener('click', () => togglePush());
 $('btn-new-comanda').addEventListener('click', () => { resetNewComanda(); showView('view-new-comanda'); });
 $('comanda-day').addEventListener('change', (e) => { comandaDayFilter = e.target.value; loadComandas(); });
 $('rep-period').querySelectorAll('button').forEach((b) => b.addEventListener('click', () => {
