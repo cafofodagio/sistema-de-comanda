@@ -954,6 +954,8 @@ function buildThermalReceipt() {
   line(`Cliente: ${currentComanda.customer_name || 'Cliente'}`);
   line(`Mesa: ${currentComanda.table_label || '-'}`);
   line(`Aberta as ${timeHM(currentComanda.created_at)}`);
+  if (currentComanda.status === 'fechada' && currentComanda.closed_at) line(`Fechada ${dateBR(currentComanda.closed_at).slice(0, 5)} as ${timeHM(currentComanda.closed_at)}`);
+  else { const n = new Date(); line(`Impresso ${dateBR(n).slice(0, 5)} as ${timeHM(n)}`); }
   line('------------------------');
   const groups = new Map();
   currentComandaItems.forEach((it) => {
@@ -1073,6 +1075,7 @@ function printCheck() {
     <div>Cliente: <b>${esc(currentComanda.customer_name || 'Cliente')}</b></div>
     <div>Mesa: <b>${esc(currentComanda.table_label || '-')}</b></div>
     <div>Aberta às ${timeHM(currentComanda.created_at)} &bull; por ${esc(currentComanda.opened_by_name || '')}</div>
+    ${currentComanda.status === 'fechada' && currentComanda.closed_at ? `<div>Fechada em ${dateBR(currentComanda.closed_at)} às ${timeHM(currentComanda.closed_at)}</div>` : ''}
     <div>Impresso em ${now}</div>
     <hr>
     <table>${rows}</table>
