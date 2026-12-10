@@ -129,6 +129,13 @@ drop policy if exists "app_all_order_items" on public.order_items;
 create policy "app_all_order_items" on public.order_items
   for all to anon, authenticated using (true) with check (true);
 
+-- As policies acima NÃO bastam sozinhas: o Postgres também exige
+-- o GRANT na tabela. Sem ele, o insert devolve
+-- "permission denied for table comandas" (erro visto em 09/12).
+grant select, insert, update, delete on public.products to anon, authenticated;
+grant select, insert, update, delete on public.comandas to anon, authenticated;
+grant select, insert, update, delete on public.order_items to anon, authenticated;
+
 -- ================= FUNÇÕES DE AUTENTICAÇÃO =================
 
 -- Já existe algum usuário? (para o primeiro acesso criar o admin)
