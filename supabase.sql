@@ -26,7 +26,7 @@ create table if not exists public.users (
   id uuid primary key default gen_random_uuid(),
   username text unique not null,
   name text not null default '',
-  role text not null check (role in ('admin', 'garcom', 'cozinha', 'bar', 'caixa')),
+  roles text[] not null default '{}' check (roles <@ array['admin', 'garcom', 'cozinha', 'bar', 'caixa'] and cardinality(roles) > 0),
   password_hash text not null,
   salt text not null,
   active boolean not null default true,
@@ -162,7 +162,7 @@ $$;
 
 -- Login: confere usuário + hash, cria sessão de 30 dias.
 create or replace function public.fn_login(p_username text, p_hash text)
-returns table (token text, user_id uuid, username text, name text, role text)
+returns table (token text, user_id uuid, username text, name text, roles text[])
 language plpgsql
 security definer
 set search_path = public
@@ -186,7 +186,7 @@ begin
   insert into public.sessions (user_id, token, expires_at)
     values (v_user.id, v_token, now() + interval '30 days');
 
-  return query select v_token, v_user.id, v_user.username, v_user.name, v_user.role;
+  return query select v_token, v_user.id, v_user.username, v_user.name, v_user.roles;
 end;
 $$;
 
@@ -194,7 +194,7 @@ $$;
 create or replace function public.fn_setup_admin(
   p_username text, p_name text, p_hash text, p_salt text
 )
-returns table (token text, user_id uuid, username text, name text, role text)
+returns table (token text, user_id uuid, username text, name text, roles text[])
 language plpgsql
 security definer
 set search_path = public
@@ -207,26 +207,26 @@ begin
     return;
   end if;
 
-  insert into public.users (username, name, role, password_hash, salt)
-    values (p_username, p_name, 'admin', p_hash, p_salt)
+  insert into public.users (username, name, roles, password_hash, salt)
+    values (p_username, p_name, array['admin'], p_hash, p_salt)
     returning id into v_id;
 
   v_token := gen_random_uuid()::text;
   insert into public.sessions (user_id, token, expires_at)
     values (v_id, v_token, now() + interval '30 days');
 
-  return query select v_token, v_id, p_username, p_name, 'admin'::text;
+  return query select v_token, v_id, p_username, p_name, array['admin']::text[];
 end;
 $$;
 
 -- Valida a sessão e devolve quem está logado.
 create or replace function public.fn_validate_session(p_token text)
-returns table (user_id uuid, username text, name text, role text)
+returns table (user_id uuid, username text, name text, roles text[])
 language sql
 security definer
 set search_path = public
 as $$
-  select u.id, u.username, u.name, u.role
+  select u.id, u.username, u.name, u.roles
   from public.sessions s
   join public.users u on u.id = s.user_id
   where s.token = p_token
@@ -247,7 +247,7 @@ $$;
 
 -- Lista usuários (só admin; sem hash/salt).
 create or replace function public.fn_list_users(p_token text)
-returns table (user_id uuid, username text, name text, role text, active boolean, created_at timestamptz)
+returns table (user_id uuid, username text, name text, roles text[], active boolean, created_at timestamptz)
 language plpgsql
 security definer
 set search_path = public
@@ -262,7 +262,7 @@ begin
     where s.token = p_token
       and s.expires_at > now()
       and u.active = true
-      and u.role = 'admin'
+      and 'admin' = ANY(u.roles)
   ) into v_is_admin;
 
   if not v_is_admin then
@@ -270,7 +270,7 @@ begin
   end if;
 
   return query
-    select u.id, u.username, u.name, u.role, u.active, u.created_at
+    select u.id, u.username, u.name, u.roles, u.active, u.created_at
     from public.users u
     order by u.created_at;
 end;
@@ -278,7 +278,7 @@ $$;
 
 -- Cria usuário (só admin). Devolve o id do novo usuário.
 create or replace function public.fn_create_user(
-  p_token text, p_username text, p_name text, p_role text, p_hash text, p_salt text
+  p_token text, p_username text, p_name text, p_roles text[], p_hash text, p_salt text
 )
 returns uuid
 language plpgsql
@@ -296,19 +296,19 @@ begin
     where s.token = p_token
       and s.expires_at > now()
       and u.active = true
-      and u.role = 'admin'
+      and 'admin' = ANY(u.roles)
   ) into v_is_admin;
 
   if not v_is_admin then
     raise exception 'somente o administrador pode criar usuários';
   end if;
 
-  if p_role not in ('admin', 'garcom', 'cozinha', 'bar', 'caixa') then
+  if not (p_roles <@ array['admin', 'garcom', 'cozinha', 'bar', 'caixa'] and cardinality(p_roles) > 0) then
     raise exception 'função inválida';
   end if;
 
-  insert into public.users (username, name, role, password_hash, salt)
-    values (p_username, p_name, p_role, p_hash, p_salt)
+  insert into public.users (username, name, roles, password_hash, salt)
+    values (p_username, p_name, p_roles, p_hash, p_salt)
     returning id into v_id;
 
   return v_id;
@@ -334,7 +334,7 @@ begin
     where s.token = p_token
       and s.expires_at > now()
       and u.active = true
-      and u.role = 'admin'
+      and 'admin' = ANY(u.roles)
   ) into v_is_admin;
 
   if not v_is_admin then
@@ -356,9 +356,9 @@ set search_path = public
 as $$
 declare
   v_caller_id uuid;
-  v_caller_role text;
+  v_caller_roles text[];
 begin
-  select u.id, u.role into v_caller_id, v_caller_role
+  select u.id, u.roles into v_caller_id, v_caller_roles
   from public.sessions s
   join public.users u on u.id = s.user_id
   where s.token = p_token
@@ -369,7 +369,7 @@ begin
     raise exception 'sessão inválida';
   end if;
 
-  if v_caller_role <> 'admin' and v_caller_id <> p_user_id then
+  if not ('admin' = ANY(v_caller_roles)) and v_caller_id <> p_user_id then
     raise exception 'sem permissão para trocar esta senha';
   end if;
 
@@ -387,7 +387,7 @@ grant execute on function public.fn_setup_admin(text, text, text, text) to anon,
 grant execute on function public.fn_validate_session(text) to anon, authenticated;
 grant execute on function public.fn_logout(text) to anon, authenticated;
 grant execute on function public.fn_list_users(text) to anon, authenticated;
-grant execute on function public.fn_create_user(text, text, text, text, text, text) to anon, authenticated;
+grant execute on function public.fn_create_user(text, text, text, text[], text, text) to anon, authenticated;
 grant execute on function public.fn_set_user_active(text, uuid, boolean) to anon, authenticated;
 grant execute on function public.fn_change_password(text, uuid, text, text) to anon, authenticated;
 

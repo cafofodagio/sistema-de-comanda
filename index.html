@@ -236,6 +236,10 @@
   }
   .seg button.selected{background:var(--amber); color:#1a110a; border-color:var(--amber);}
 
+  /* ---------- Checkboxes de funções (Equipe) ---------- */
+  .check{display:flex; align-items:center; gap:8px; padding:7px 0; font-size:14px; cursor:pointer;}
+  .check input{width:18px; height:18px; accent-color:var(--amber);}
+
   /* ---------- Toast ---------- */
   #toast{
     position:fixed; left:50%; bottom:96px; transform:translateX(-50%) translateY(20px);
@@ -266,6 +270,7 @@
   </div>
   <div class="userbar hidden" id="userbar">
     <div class="userchip">Olá, <b id="user-name"></b><span class="role-tag" id="user-role"></span></div>
+    <button class="btn-ghost" id="btn-sound">Som: ON</button>
     <button class="btn-ghost" id="btn-logout">Sair</button>
   </div>
 </header>
@@ -493,14 +498,14 @@
       <input type="text" id="team-name" placeholder="Ex.: Maria">
       <label for="team-user">Usuário</label>
       <input type="text" id="team-user" placeholder="Ex.: maria">
-      <label for="team-role">Função</label>
-      <select id="team-role">
-        <option value="garcom">Garçom</option>
-        <option value="cozinha">Cozinha</option>
-        <option value="bar">Bar</option>
-        <option value="caixa">Caixa</option>
-        <option value="admin">Administrador</option>
-      </select>
+      <label>Funções (pode marcar mais de uma)</label>
+      <div id="team-roles">
+        <label class="check"><input type="checkbox" value="garcom" checked> Garçom</label>
+        <label class="check"><input type="checkbox" value="cozinha"> Cozinha</label>
+        <label class="check"><input type="checkbox" value="bar"> Bar</label>
+        <label class="check"><input type="checkbox" value="caixa"> Caixa</label>
+        <label class="check"><input type="checkbox" value="admin"> Administrador</label>
+      </div>
       <label for="team-pass">Senha</label>
       <input type="password" id="team-pass" placeholder="Crie uma senha" autocomplete="new-password">
       <button class="btn block mt16" id="btn-create-user">Cadastrar usuário</button>
@@ -561,6 +566,13 @@ let refreshTimer = null;
 
 const $ = (id) => document.getElementById(id);
 const ROLE_LABEL = { admin: 'Administrador', garcom: 'Garçom', cozinha: 'Cozinha', bar: 'Bar', caixa: 'Caixa' };
+function normalizeRoles(r) {
+  if (Array.isArray(r)) return r.length ? r : ['garcom'];
+  if (typeof r === 'string' && r) return [r];
+  return ['garcom'];
+}
+function rolesLabel(roles) { return (roles || []).map((r) => ROLE_LABEL[r] || r).join(', '); }
+function hasRole(r) { return (currentUser?.roles || []).includes(r); }
 const STATUS_LABEL = { aguardando: 'Aguardando', preparo: 'Em preparo', pronto: 'Pronto', entregue: 'Entregue' };
 const STATUS_CLASS = { aguardando: 'waiting', preparo: 'preparing', pronto: 'ready', entregue: 'delivered' };
 const NEXT_STATUS = { aguardando: 'preparo', preparo: 'pronto', pronto: 'entregue' };
@@ -658,10 +670,11 @@ async function doSetupAdmin() {
 function startSession(row) {
   sessionToken = row.token;
   localStorage.setItem('bf_token', sessionToken);
-  currentUser = { user_id: row.user_id, username: row.username, name: row.name, role: row.role };
+  currentUser = { user_id: row.user_id, username: row.username, name: row.name, roles: normalizeRoles(row.roles) };
   $('userbar').classList.remove('hidden');
   $('user-name').textContent = currentUser.name || currentUser.username;
-  $('user-role').textContent = ROLE_LABEL[currentUser.role] || currentUser.role;
+  $('user-role').textContent = rolesLabel(currentUser.roles);
+  updateSoundBtn();
   buildNav();
   subscribeRealtime();
   routeByRole();
@@ -682,10 +695,11 @@ async function checkSession() {
     const rows = await rpc('fn_validate_session', { p_token: sessionToken });
     if (!rows || !rows.length) return false;
     const u = rows[0];
-    currentUser = { user_id: u.user_id, username: u.username, name: u.name, role: u.role };
+    currentUser = { user_id: u.user_id, username: u.username, name: u.name, roles: normalizeRoles(u.roles) };
     $('userbar').classList.remove('hidden');
     $('user-name').textContent = currentUser.name || currentUser.username;
-    $('user-role').textContent = ROLE_LABEL[currentUser.role] || currentUser.role;
+    $('user-role').textContent = rolesLabel(currentUser.roles);
+    updateSoundBtn();
     buildNav();
     subscribeRealtime();
     return true;
@@ -702,9 +716,18 @@ const NAVS = {
   bar: [['view-queue-bar', 'Bar', '◑']],
   caixa: [['view-caixa', 'Caixa', '$']]
 };
+const NAV_ORDER = ['view-comandas', 'view-queue-cozinha', 'view-queue-bar', 'view-caixa', 'view-relatorios', 'view-cardapio', 'view-equipe'];
+const NAV_LABELS = {
+  'view-comandas': ['Comandas', '▤'], 'view-queue-cozinha': ['Cozinha', '◐'], 'view-queue-bar': ['Bar', '◑'],
+  'view-caixa': ['Caixa', '$'], 'view-relatorios': ['Relatórios', '▦'], 'view-cardapio': ['Cardápio', '≡'], 'view-equipe': ['Equipe', '⚙']
+};
 function buildNav() {
   const nav = $('bottomnav');
-  const items = NAVS[currentUser.role] || NAVS.garcom;
+  const roles = currentUser?.roles || ['garcom'];
+  const views = [];
+  roles.forEach((r) => (NAVS[r] || []).forEach(([v]) => { if (!views.includes(v)) views.push(v); }));
+  views.sort((a, b) => NAV_ORDER.indexOf(a) - NAV_ORDER.indexOf(b));
+  const items = views.map((v) => [v, ...NAV_LABELS[v]]);
   nav.innerHTML = items.map(([view, label, icon]) =>
     `<button data-nav="${view}"><span class="ic">${icon}</span>${label}<span class="badge hidden" id="badge-${view}"></span></button>`
   ).join('');
@@ -736,9 +759,11 @@ function showView(id) {
 }
 function routeByRole() {
   if (!currentUser) return;
-  if (currentUser.role === 'cozinha') openQueue('cozinha');
-  else if (currentUser.role === 'bar') openQueue('bar');
-  else if (currentUser.role === 'caixa') showView('view-caixa');
+  const roles = currentUser.roles || [];
+  if (roles.includes('admin') || roles.includes('garcom')) showView('view-comandas');
+  else if (roles.includes('cozinha')) openQueue('cozinha');
+  else if (roles.includes('bar')) openQueue('bar');
+  else if (roles.includes('caixa')) showView('view-caixa');
   else showView('view-comandas');
 }
 function setBadge(view, count) {
@@ -1330,7 +1355,7 @@ async function loadTeam() {
     const box = $('team-list');
     box.innerHTML = (rows || []).map((u) => `<div class="card">
       <div class="row between">
-        <div><b>${esc(u.name || u.username)}</b> <span class="role-tag">${ROLE_LABEL[u.role] || u.role}</span>
+        <div><b>${esc(u.name || u.username)}</b> <span class="role-tag">${rolesLabel(u.roles)}</span>
         <div class="muted" style="font-size:12px;">@${esc(u.username)} &bull; ${u.active ? 'ativo' : 'desativado'} &bull; desde ${dateBR(u.created_at)}</div></div>
         <button class="btn-ghost small" data-active="${u.user_id}" data-on="${u.active ? '0' : '1'}">${u.active ? 'Desativar' : 'Ativar'}</button>
       </div>
@@ -1361,15 +1386,16 @@ async function loadTeam() {
 async function createUser() {
   const name = $('team-name').value.trim();
   const username = $('team-user').value.trim();
-  const role = $('team-role').value;
+  const roles = [...document.querySelectorAll('#team-roles input:checked')].map((x) => x.value);
   const pw = $('team-pass').value;
   showError('team-error', '');
   if (!name || !username || !pw) { showError('team-error', 'Preencha nome, usuário e senha.'); return; }
+  if (!roles.length) { showError('team-error', 'Marque pelo menos uma função.'); return; }
   if (pw.length < 4) { showError('team-error', 'A senha precisa ter pelo menos 4 caracteres.'); return; }
   try {
     const salt = makeSalt();
     const hash = await hashPassword(pw, salt);
-    await rpc('fn_create_user', { p_token: sessionToken, p_username: username, p_name: name, p_role: role, p_hash: hash, p_salt: salt });
+    await rpc('fn_create_user', { p_token: sessionToken, p_username: username, p_name: name, p_roles: roles, p_hash: hash, p_salt: salt });
     $('team-name').value = ''; $('team-user').value = ''; $('team-pass').value = '';
     toast('Usuário cadastrado.');
     loadTeam();
@@ -1437,12 +1463,60 @@ function fileToPhoto(file) {
   reader.readAsDataURL(file);
 }
 
+/* ---------------- Som (notificação) ---------------- */
+let audioCtx = null;
+let soundOn = localStorage.getItem('bf_sound') !== 'off';
+function ensureAudio() {
+  try {
+    if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+    if (audioCtx.state === 'suspended') audioCtx.resume();
+  } catch (e) { /* sem áudio neste aparelho */ }
+}
+function playTone(freq, start, dur) {
+  if (!audioCtx) return;
+  const o = audioCtx.createOscillator();
+  const g = audioCtx.createGain();
+  o.type = 'sine'; o.frequency.value = freq;
+  g.gain.setValueAtTime(0.0001, audioCtx.currentTime + start);
+  g.gain.exponentialRampToValueAtTime(0.25, audioCtx.currentTime + start + 0.02);
+  g.gain.exponentialRampToValueAtTime(0.0001, audioCtx.currentTime + start + dur);
+  o.connect(g).connect(audioCtx.destination);
+  o.start(audioCtx.currentTime + start);
+  o.stop(audioCtx.currentTime + start + dur + 0.05);
+}
+function playSound(kind) {
+  if (!soundOn) return;
+  ensureAudio();
+  if (!audioCtx) return;
+  try {
+    if (kind === 'new') { playTone(880, 0, 0.18); playTone(1174, 0.2, 0.25); }
+    else if (kind === 'ready') { playTone(1046, 0, 0.15); playTone(1318, 0.17, 0.25); }
+  } catch (e) { /* ignora */ }
+}
+function updateSoundBtn() { const b = $('btn-sound'); if (b) b.textContent = soundOn ? 'Som: ON' : 'Som: OFF'; }
+function onOrderItemsChange(payload) {
+  scheduleRefresh();
+  try {
+    if (!currentUser) return;
+    const roles = currentUser.roles || [];
+    if (payload.eventType === 'INSERT' && payload.new) {
+      const st = payload.new.station;
+      if ((st === 'cozinha' && (roles.includes('cozinha') || roles.includes('admin'))) ||
+          (st === 'bar' && (roles.includes('bar') || roles.includes('admin')))) playSound('new');
+    } else if (payload.eventType === 'UPDATE' && payload.new && payload.old) {
+      if (payload.new.status === 'pronto' && payload.old.status !== 'pronto' &&
+          (roles.includes('garcom') || roles.includes('admin'))) playSound('ready');
+    }
+  } catch (e) { /* ignora */ }
+}
+document.addEventListener('pointerdown', ensureAudio);
+
 /* ---------------- Realtime ---------------- */
 function subscribeRealtime() {
   if (!supabase || realtimeChannel) return;
   realtimeChannel = supabase.channel('comanda-live')
     .on('postgres_changes', { event: '*', schema: 'public', table: 'comandas' }, scheduleRefresh)
-    .on('postgres_changes', { event: '*', schema: 'public', table: 'order_items' }, scheduleRefresh)
+    .on('postgres_changes', { event: '*', schema: 'public', table: 'order_items' }, onOrderItemsChange)
     .on('postgres_changes', { event: '*', schema: 'public', table: 'products' }, scheduleRefresh)
     .subscribe();
 }
@@ -1467,6 +1541,12 @@ $('btn-login').addEventListener('click', doLogin);
 $('login-pass').addEventListener('keydown', (e) => { if (e.key === 'Enter') doLogin(); });
 $('btn-setup-admin').addEventListener('click', doSetupAdmin);
 $('btn-logout').addEventListener('click', doLogout);
+$('btn-sound').addEventListener('click', () => {
+  soundOn = !soundOn;
+  localStorage.setItem('bf_sound', soundOn ? 'on' : 'off');
+  updateSoundBtn();
+  if (soundOn) playSound('new');
+});
 $('btn-new-comanda').addEventListener('click', () => { resetNewComanda(); showView('view-new-comanda'); });
 $('comanda-day').addEventListener('change', (e) => { comandaDayFilter = e.target.value; loadComandas(); });
 $('rep-period').querySelectorAll('button').forEach((b) => b.addEventListener('click', () => {
