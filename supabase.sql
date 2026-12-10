@@ -85,6 +85,25 @@ create table if not exists public.order_items (
 );
 
 create index if not exists order_items_comanda_idx on public.order_items (comanda_id);
+
+-- Inscrições de notificação push (um registro por aparelho que ativou as notificações).
+create table if not exists public.push_subscriptions (
+  id uuid primary key default gen_random_uuid(),
+  user_id uuid references public.users (id) on delete cascade,
+  endpoint text unique not null,
+  p256dh text not null,
+  auth text not null,
+  roles text[] not null default '{}',
+  created_at timestamptz not null default now()
+);
+alter table public.push_subscriptions enable row level security;
+create policy "app grava inscricoes push" on public.push_subscriptions
+  for insert with check (true);
+create policy "app atualiza inscricoes push" on public.push_subscriptions
+  for update using (true) with check (true);
+create policy "app remove inscricoes push" on public.push_subscriptions
+  for delete using (true);
+grant select, insert, update, delete on public.push_subscriptions to anon, authenticated;
 create index if not exists order_items_station_status_idx
   on public.order_items (station, status);
 create index if not exists comandas_status_idx on public.comandas (status);

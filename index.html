@@ -240,6 +240,21 @@
   .check{display:flex; align-items:center; gap:8px; padding:7px 0; font-size:14px; cursor:pointer;}
   .check input{width:18px; height:18px; accent-color:var(--amber);}
 
+  /* ---------- Impressão (conferência da comanda, 58mm) ---------- */
+  #print-area { display: none; }
+  @media print {
+    body { background: #fff !important; }
+    body * { visibility: hidden; }
+    #print-area, #print-area * { visibility: visible; }
+    #print-area { display: block; position: absolute; left: 0; top: 0; width: 100%; color: #000; background: #fff; font-family: monospace; font-size: 13px; line-height: 1.5; padding: 0 4px; }
+    #print-area h1 { font-size: 16px; text-align: center; margin: 0 0 2px; }
+    #print-area .pc { text-align: center; }
+    #print-area table { width: 100%; border-collapse: collapse; }
+    #print-area td { padding: 2px 0; vertical-align: top; }
+    #print-area td.r { text-align: right; white-space: nowrap; }
+    #print-area hr { border: none; border-top: 1px dashed #000; margin: 6px 0; }
+  }
+
   /* ---------- Toast ---------- */
   #toast{
     position:fixed; left:50%; bottom:96px; transform:translateX(-50%) translateY(20px);
@@ -272,6 +287,7 @@
     <div class="userchip">Olá, <b id="user-name"></b><span class="role-tag" id="user-role"></span></div>
     <button class="btn-ghost" id="btn-sound">Som: ON</button>
     <button class="btn-ghost" id="btn-sound-test">Testar som</button>
+    <button class="btn-ghost" id="btn-push">Notificações</button>
     <button class="btn-ghost" id="btn-logout">Sair</button>
   </div>
 </header>
@@ -376,6 +392,7 @@
     </div>
     <h3>Itens da comanda</h3>
     <div class="card" id="detail-items"></div>
+    <button class="btn secondary block mt8" id="btn-print-check">Imprimir conferência (PDF)</button>
     <div class="total-box">
       <div><div class="lbl">Total da comanda</div><div class="val" id="detail-total">R$ 0,00</div></div>
       <button class="btn" id="btn-to-close">Fechar conta</button>
@@ -531,6 +548,7 @@
   <input type="file" id="camera-file-input" accept="image/*" class="hidden">
 </div>
 
+<div id="print-area"></div>
 <div id="toast"></div>
 
 <script src="config.js"></script>
@@ -553,6 +571,7 @@ let sessionToken = localStorage.getItem('bf_token') || null;
 let products = [];
 let openComandas = [];
 let currentComandaId = null;
+let currentComanda = null;
 let currentComandaItems = [];
 let currentQueueStation = 'cozinha';
 let closeComandaId = null;
@@ -676,6 +695,7 @@ function startSession(row) {
   $('user-name').textContent = currentUser.name || currentUser.username;
   $('user-role').textContent = rolesLabel(currentUser.roles);
   updateSoundBtn();
+  setupPush();
   buildNav();
   subscribeRealtime();
   routeByRole();
@@ -701,6 +721,7 @@ async function checkSession() {
     $('user-name').textContent = currentUser.name || currentUser.username;
     $('user-role').textContent = rolesLabel(currentUser.roles);
     updateSoundBtn();
+    setupPush();
     buildNav();
     subscribeRealtime();
     return true;
@@ -856,6 +877,7 @@ async function loadComandaDetail() {
     const { data: items } = await supabase.from('order_items')
       .select('*').eq('comanda_id', currentComandaId).order('created_at', { ascending: true });
     currentComandaItems = items || [];
+    currentComanda = c;
     $('detail-photo').src = c.photo_data || '';
     $('detail-photo').style.display = c.photo_data ? '' : 'none';
     $('detail-name').textContent = c.customer_name || 'Cliente';
@@ -869,6 +891,44 @@ async function loadComandaDetail() {
 }
 function comandaTotal() {
   return currentComandaItems.reduce((s, it) => s + Number(it.price) * it.quantity, 0);
+}
+/* ---------------- Impressão (conferência da comanda) ---------------- */
+function printCheck() {
+  if (!currentComanda || !currentComandaItems.length) { toast('Comanda sem itens para imprimir.'); return; }
+  const subtotal = comandaTotal();
+  const feePct = Number(currentComanda.service_fee_pct || 10);
+  const fee = subtotal * feePct / 100;
+  const discount = Number(currentComanda.discount || 0);
+  const total = subtotal + fee - discount;
+  const now = new Date().toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' });
+  const groups = new Map();
+  currentComandaItems.forEach((it) => {
+    const k = it.product_id || it.product_name;
+    if (!groups.has(k)) groups.set(k, { name: it.product_name, price: Number(it.price), qty: 0 });
+    groups.get(k).qty += it.quantity;
+  });
+  const rows = [...groups.values()].map((g) => `<tr><td>${g.qty}x ${esc(g.name)}</td><td class="r">${brl(g.price * g.qty)}</td></tr>`).join('');
+  $('print-area').innerHTML = `
+    <h1>BAR DO FIRMA</h1>
+    <div class="pc">Candeias Blues Bar &bull; Ibitipoca — MG</div>
+    <div class="pc">Conferência da comanda</div>
+    <hr>
+    <div>Cliente: <b>${esc(currentComanda.customer_name || 'Cliente')}</b></div>
+    <div>Mesa: <b>${esc(currentComanda.table_label || '-')}</b></div>
+    <div>Aberta às ${timeHM(currentComanda.created_at)} &bull; por ${esc(currentComanda.opened_by_name || '')}</div>
+    <div>Impresso em ${now}</div>
+    <hr>
+    <table>${rows}</table>
+    <hr>
+    <table>
+      <tr><td>Subtotal</td><td class="r">${brl(subtotal)}</td></tr>
+      <tr><td>Taxa de serviço (${feePct}%)</td><td class="r">${brl(fee)}</td></tr>
+      ${discount ? `<tr><td>Desconto</td><td class="r">- ${brl(discount)}</td></tr>` : ''}
+      <tr><td><b>TOTAL</b></td><td class="r"><b>${brl(total)}</b></td></tr>
+    </table>
+    <hr>
+    <div class="pc">Confira os itens antes de pagar.<br>Obrigado e volte sempre!</div>`;
+  window.print();
 }
 function renderDetailItems() {
   const box = $('detail-items');
@@ -1005,6 +1065,7 @@ async function changeComandaPhoto() {
 /* ---------------- Filas de preparo (Cozinha / Bar) ---------------- */
 function openQueue(station) {
   currentQueueStation = station;
+  requestWakeLock();
   $('queue-title').textContent = station === 'bar' ? 'Bar' : 'Cozinha';
   $('queue-sub').textContent = station === 'bar'
     ? 'Pedidos para preparar no bar, na ordem de chegada.'
@@ -1513,22 +1574,81 @@ function playSound(kind, force) {
   } catch (e) { /* ignora */ }
 }
 function updateSoundBtn() { const b = $('btn-sound'); if (b) b.textContent = soundOn ? 'Som: ON' : 'Som: OFF'; }
+const itemStatus = new Map();
 function onOrderItemsChange(payload) {
   scheduleRefresh();
   try {
     if (!currentUser) return;
     const roles = currentUser.roles || [];
     if (payload.eventType === 'INSERT' && payload.new) {
+      itemStatus.set(payload.new.id, payload.new.status);
       const st = payload.new.station;
       if ((st === 'cozinha' && (roles.includes('cozinha') || roles.includes('admin'))) ||
           (st === 'bar' && (roles.includes('bar') || roles.includes('admin')))) playSound('new');
-    } else if (payload.eventType === 'UPDATE' && payload.new && payload.old) {
-      if (payload.new.status === 'pronto' && payload.old.status !== 'pronto' &&
+    } else if (payload.eventType === 'UPDATE' && payload.new) {
+      const prev = itemStatus.get(payload.new.id);
+      itemStatus.set(payload.new.id, payload.new.status);
+      if (payload.new.status === 'pronto' && prev !== 'pronto' &&
           (roles.includes('garcom') || roles.includes('admin'))) playSound('ready');
     }
   } catch (e) { /* ignora */ }
 }
 document.addEventListener('pointerdown', ensureAudio);
+document.addEventListener('visibilitychange', () => { if (!document.hidden) ensureAudio(); });
+
+/* ---------------- Notificações push ---------------- */
+const VAPID_PUBLIC_KEY = 'BP8Cp1iEj1QdZkfqXR9q49GnhCZmsHmUhc_MnNcGmvfmtux8AU1y7JpzyKG3o-wL4LWqXubKGSJkc6ZEe3CLP20';
+function urlBase64ToUint8Array(base64String) {
+  const padding = '='.repeat((4 - (base64String.length % 4)) % 4);
+  const base64 = (base64String + padding).replace(/-/g, '+').replace(/_/g, '/');
+  const raw = atob(base64);
+  return Uint8Array.from([...raw].map((c) => c.charCodeAt(0)));
+}
+async function registerSW() {
+  if (!('serviceWorker' in navigator) || !('PushManager' in window)) return false;
+  try { await navigator.serviceWorker.register('sw.js'); return true; } catch (e) { return false; }
+}
+async function updatePushBtn() {
+  const b = $('btn-push');
+  if (!b) return;
+  try {
+    if (!('Notification' in window) || Notification.permission === 'denied') { b.textContent = 'Notificações: OFF'; return; }
+    const reg = await navigator.serviceWorker.ready;
+    const sub = await reg.pushManager.getSubscription();
+    b.textContent = sub ? 'Notificações: ON' : 'Notificações: OFF';
+  } catch (e) { b.textContent = 'Notificações'; }
+}
+async function enablePush(silent) {
+  try {
+    if (!('Notification' in window) || !('serviceWorker' in navigator)) { if (!silent) toast('Este aparelho não suporta notificações.'); return; }
+    if (Notification.permission === 'denied') { if (!silent) toast('Notificação bloqueada. Ative nas configurações do navegador.'); return; }
+    if (Notification.permission !== 'granted') {
+      if (silent) return;
+      const perm = await Notification.requestPermission();
+      if (perm !== 'granted') { toast('Permissão negada. Ative nas configurações do navegador.'); updatePushBtn(); return; }
+    }
+    const reg = await navigator.serviceWorker.ready;
+    let sub = await reg.pushManager.getSubscription();
+    if (!sub) sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: urlBase64ToUint8Array(VAPID_PUBLIC_KEY) });
+    const keys = sub.toJSON().keys || {};
+    await supabase.from('push_subscriptions').upsert(
+      { user_id: currentUser.user_id, endpoint: sub.endpoint, p256dh: keys.p256dh, auth: keys.auth, roles: currentUser.roles || [] },
+      { onConflict: 'endpoint' }
+    );
+    if (!silent) toast('Notificações ativadas neste aparelho.');
+    updatePushBtn();
+  } catch (e) { if (!silent) toast('Não foi possível ativar: ' + e.message); }
+}
+async function setupPush() {
+  if (await registerSW()) { updatePushBtn(); enablePush(true); }
+}
+
+/* ---------------- Tela sempre acesa (fila) ---------------- */
+let wakeLock = null;
+async function requestWakeLock() {
+  try { if ('wakeLock' in navigator) wakeLock = await navigator.wakeLock.request('screen'); } catch (e) { /* sem suporte */ }
+}
+document.addEventListener('visibilitychange', () => { if (!document.hidden && currentQueueStation) requestWakeLock(); });
 
 /* ---------------- Realtime ---------------- */
 function subscribeRealtime() {
@@ -1567,6 +1687,7 @@ $('btn-sound').addEventListener('click', () => {
   if (soundOn) playSound('new');
 });
 $('btn-sound-test').addEventListener('click', () => { playSound('new', true); });
+$('btn-push').addEventListener('click', () => enablePush(false));
 $('btn-new-comanda').addEventListener('click', () => { resetNewComanda(); showView('view-new-comanda'); });
 $('comanda-day').addEventListener('change', (e) => { comandaDayFilter = e.target.value; loadComandas(); });
 $('rep-period').querySelectorAll('button').forEach((b) => b.addEventListener('click', () => {
@@ -1578,6 +1699,7 @@ $('btn-cancel-new').addEventListener('click', () => showView('view-comandas'));
 $('btn-open-comanda').addEventListener('click', createComanda);
 $('btn-retake-photo').addEventListener('click', () => openCamera((data) => { if (data) setNewPhoto(data); }));
 $('btn-back-comandas').addEventListener('click', () => showView('view-comandas'));
+$('btn-print-check').addEventListener('click', printCheck);
 $('btn-change-photo').addEventListener('click', changeComandaPhoto);
 $('btn-to-close').addEventListener('click', () => {
   closeComandaId = currentComandaId; closeFeePct = 10; closeDiscount = 0; closePayment = 'Pix';

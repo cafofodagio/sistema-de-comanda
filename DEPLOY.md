@@ -39,11 +39,11 @@ Supabase ser criado). Nada é pago, nenhum cartão é pedido.
    ```sql
    select count(*) from public.products;
    ```
-   Tem que dar **40**. E esta, para ver os tipos:
+   Tem que dar **159**. E esta, para ver os tipos:
    ```sql
    select type, station, count(*) from public.products group by 1, 2;
    ```
-   Tem que dar **bebida / bar / 40**.
+   Tem que dar **comida / cozinha / 17** e **bebida / bar / 142**.
 5. Se der erro, não seguir: copiar a mensagem de erro e revisar o
    arquivo (ele pode ser rodado de novo sem duplicar produtos).
 
@@ -113,7 +113,7 @@ Supabase ser criado). Nada é pago, nenhum cartão é pedido.
    - Caixa: fechar a conta com Pix e conferir o resumo do dia.
 5. Apagar os dados do teste no Supabase → **Table Editor** →
    `comandas` → apagar a comanda de teste (os itens somem junto,
-   por cascade). O cardápio (40 produtos) fica.
+   por cascade). O cardápio (159 produtos) fica.
 
 ## O que falta do Daniel — checklist
 
@@ -136,3 +136,30 @@ Supabase ser criado). Nada é pago, nenhum cartão é pedido.
 - Se o Supabase pedir verificação de telefone ou cartão em algum
   momento (não é o padrão do plano grátis), parar e avisar o
   Daniel: não informar dados de pagamento sem ele decidir.
+
+## Notificações push (pedido novo / pedido pronto com o app fechado)
+
+Arquivos: `sw.js` (service worker), `supabase/functions/send-push/index.ts`
+(Edge Function), `migrate-push.sql` (tabela `push_subscriptions`).
+
+1. Rodar `migrate-push.sql` no SQL Editor do Supabase (cria a tabela
+   `push_subscriptions`).
+2. Criar a Edge Function `send-push` no painel do Supabase (Edge Functions
+   → Deploy a new function), colando o conteúdo de
+   `supabase/functions/send-push/index.ts`.
+3. Em Project Settings → Edge Functions → Secrets, criar:
+   `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY` e `VAPID_SUBJECT`
+   (ex.: `mailto:velazquezeteixeira@gmail.com`). A chave privada VAPID
+   NUNCA vai para o repositório — só como segredo do projeto. A chave
+   pública também está no `index.html` (ela é pública por desenho).
+4. Criar o Database Webhook (Database → Webhooks): tabela
+   `public.order_items`, eventos INSERT e UPDATE, POST para
+   `https://<ref-do-projeto>.supabase.co/functions/v1/send-push`,
+   com o cabeçalho `Authorization: Bearer <anon key>`.
+5. No aparelho de cada funcionário: abrir o sistema, tocar em
+   "Notificações" no topo e permitir. O botão mostra ON quando o
+   aparelho está inscrito. Quem lança o pedido não recebe o push do
+   próprio pedido: cozinha/bar recebem os novos, garçom/admin recebem
+   os "pronto".
+6. A tela da fila (Cozinha/Bar) também pede para o aparelho não apagar
+   a tela (wake lock) enquanto estiver aberta.
