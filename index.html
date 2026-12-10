@@ -1363,11 +1363,28 @@ async function loadTeam() {
         <input type="password" placeholder="Nova senha" data-pw="${u.user_id}" style="flex:1;">
         <button class="btn secondary small" data-changepw="${u.user_id}">Trocar senha</button>
       </div>
+      <div class="mt8">
+        <div class="muted" style="font-size:12px;">Funções:</div>
+        <div class="row" style="flex-wrap:wrap;" data-roles="${u.user_id}">
+          ${['garcom', 'cozinha', 'bar', 'caixa', 'admin'].map((r) => `<label class="check" style="padding:4px 10px 4px 0;"><input type="checkbox" value="${r}" ${(u.roles || []).includes(r) ? 'checked' : ''}> ${ROLE_LABEL[r]}</label>`).join('')}
+        </div>
+        <button class="btn secondary small mt8" data-saveroles="${u.user_id}">Salvar funções</button>
+      </div>
     </div>`).join('') || '<p class="muted">Nenhum usuário.</p>';
     box.querySelectorAll('[data-active]').forEach((b) => b.addEventListener('click', async () => {
       await rpc('fn_set_user_active', { p_token: sessionToken, p_user_id: b.dataset.active, p_active: b.dataset.on === '1' });
       toast('Acesso atualizado.');
       loadTeam();
+    }));
+    box.querySelectorAll('[data-saveroles]').forEach((b) => b.addEventListener('click', async () => {
+      const wrap = box.querySelector(`[data-roles="${b.dataset.saveroles}"]`);
+      const roles = [...wrap.querySelectorAll('input:checked')].map((x) => x.value);
+      if (!roles.length) { toast('Marque pelo menos uma função.'); return; }
+      try {
+        await rpc('fn_set_user_roles', { p_token: sessionToken, p_user_id: b.dataset.saveroles, p_roles: roles });
+        toast('Funções atualizadas.');
+        loadTeam();
+      } catch (e) { toast('Não foi possível salvar: ' + e.message); }
     }));
     box.querySelectorAll('[data-changepw]').forEach((b) => b.addEventListener('click', async () => {
       const input = box.querySelector(`[data-pw="${b.dataset.changepw}"]`);
