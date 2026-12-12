@@ -406,6 +406,7 @@
     <div class="card" id="detail-items"></div>
     <button class="btn secondary block mt8" id="btn-print-check">Imprimir conferência (PDF)</button>
     <button class="btn block mt8" id="btn-print-thermal">Imprimir na térmica</button>
+    <button class="btn secondary block mt8 hidden" id="btn-delete-comanda" style="color:#e5484d;">Excluir comanda</button>
     <div class="total-box">
       <div><div class="lbl">Total da comanda</div><div class="val" id="detail-total">R$ 0,00</div></div>
       <button class="btn" id="btn-to-close">Fechar conta</button>
@@ -416,6 +417,10 @@
     <div class="totem-grid" id="totem-comida"></div>
     <h3 id="totem-title-bebida">Bebida</h3>
     <div class="totem-grid" id="totem-bebida"></div>
+    <h3 id="totem-title-drink">Drinks</h3>
+    <div class="totem-grid" id="totem-drink"></div>
+    <h3 id="totem-title-outros">Outros</h3>
+    <div class="totem-grid" id="totem-outros"></div>
   </section>
 
   <!-- Fila de preparo (cozinha ou bar) -->
@@ -462,7 +467,7 @@
       <div id="rep-summary"></div>
     </div>
     <div class="card">
-      <h3 style="margin-top:0;">Itens consumidos por tipo</h3>
+      <h3 style="margin-top:0;">Itens consumidos por categoria</h3>
       <div id="rep-by-type"></div>
     </div>
     <div class="card">
@@ -497,22 +502,14 @@
       <input type="text" id="product-name" placeholder="Ex.: Cachaça Abacaxi">
       <label for="product-price">Preço (R$)</label>
       <input type="number" id="product-price" placeholder="5,00" min="0" step="0.01" inputmode="decimal">
-      <div class="row">
-        <div class="grow">
-          <label for="product-type">Tipo</label>
-          <select id="product-type">
-            <option value="bebida">Bebida</option>
-            <option value="comida">Comida</option>
-          </select>
-        </div>
-        <div class="grow">
-          <label for="product-station">Quem prepara</label>
-          <select id="product-station">
-            <option value="bar">Bar</option>
-            <option value="cozinha">Cozinha</option>
-          </select>
-        </div>
-      </div>
+      <label for="product-type">Categoria</label>
+      <select id="product-type">
+        <option value="bebida">Bebida (preparo no bar)</option>
+        <option value="comida">Comida (preparo na cozinha)</option>
+        <option value="drink">Drink (preparo no bar)</option>
+        <option value="outros">Outros (sem preparo)</option>
+      </select>
+      <p class="muted" style="font-size:12px; margin:4px 0 0;">Para migrar um item de categoria, toque em Editar, troque a categoria e salve.</p>
       <button class="btn block mt16" id="btn-save-product">Salvar produto</button>
       <button class="btn secondary block mt8 hidden" id="btn-cancel-edit-product">Cancelar edição</button>
       <div class="error hidden" id="product-error"></div>
@@ -521,6 +518,10 @@
     <div id="products-comida"></div>
     <h3>Bebida</h3>
     <div id="products-bebida"></div>
+    <h3>Drinks</h3>
+    <div id="products-drink"></div>
+    <h3>Outros</h3>
+    <div id="products-outros"></div>
   </section>
 
   <!-- Equipe -->
@@ -602,6 +603,12 @@ let refreshTimer = null;
 
 const $ = (id) => document.getElementById(id);
 const ROLE_LABEL = { admin: 'Administrador', garcom: 'Garçom', cozinha: 'Cozinha', bar: 'Bar', caixa: 'Caixa' };
+const CATEGORIES = ['comida', 'bebida', 'drink', 'outros'];
+const CATEGORY_LABEL = { comida: 'Comida', bebida: 'Bebida', drink: 'Drink', outros: 'Outros' };
+// A categoria define o preparo: comida vai pra cozinha, bebida e drink pro bar,
+// outros não vai pra preparo nenhum (entra direto como entregue).
+const STATION_OF = { comida: 'cozinha', bebida: 'bar', drink: 'bar', outros: 'nenhum' };
+const stationLabel = (st) => st === 'bar' ? 'Preparo: Bar' : st === 'cozinha' ? 'Preparo: Cozinha' : 'Sem preparo';
 function normalizeRoles(r) {
   if (Array.isArray(r)) return r.length ? r : ['garcom'];
   if (typeof r === 'string' && r) return [r];
@@ -907,7 +914,10 @@ async function loadComandaDetail() {
       : `${c.table_label || ''} · aberta às ${timeHM(c.created_at)} · por ${c.opened_by_name || ''}`;
     $('btn-to-close').style.display = detailReadOnly ? 'none' : '';
     $('btn-change-photo').style.display = detailReadOnly ? 'none' : '';
-    ['totem-search', 'totem-title-comida', 'totem-comida', 'totem-title-bebida', 'totem-bebida'].forEach((id) => { const el = $(id); if (el) el.style.display = detailReadOnly ? 'none' : ''; });
+    // Excluir comanda: só administrador, e só comanda aberta (abertura errada/duplicada).
+    $('btn-delete-comanda').classList.toggle('hidden', !(hasRole('admin') && c.status === 'aberta'));
+    ['totem-search', 'totem-title-comida', 'totem-comida', 'totem-title-bebida', 'totem-bebida',
+     'totem-title-drink', 'totem-drink', 'totem-title-outros', 'totem-outros'].forEach((id) => { const el = $(id); if (el) el.style.display = detailReadOnly ? 'none' : ''; });
     renderDetailItems();
     if (detailReadOnly) {
       const sub = comandaTotal();
@@ -923,6 +933,27 @@ async function loadComandaDetail() {
 }
 function comandaTotal() {
   return currentComandaItems.reduce((s, it) => s + Number(it.price) * it.quantity, 0);
+}
+// Excluir comanda aberta (abertura errada ou duplicada). Só administrador:
+// apaga os itens e a comanda de vez, sem passar pelo caixa nem pelos relatórios.
+async function deleteComanda() {
+  if (!currentComanda || currentComanda.status !== 'aberta' || !hasRole('admin')) return;
+  const nome = currentComanda.customer_name || 'Cliente';
+  const mesa = currentComanda.table_label || '';
+  const total = brl(comandaTotal());
+  const qtd = currentComandaItems.reduce((s, it) => s + it.quantity, 0);
+  const ok = confirm(`Excluir a comanda de ${nome}${mesa ? ' (' + mesa + ')' : ''}?\n\n` +
+    (qtd ? `Ela tem ${qtd} ${qtd === 1 ? 'item lançado' : 'itens lançados'}, total ${total}. ` : 'Ela está vazia. ') +
+    'A exclusão é definitiva e não dá para desfazer.');
+  if (!ok) return;
+  try {
+    const { error: e1 } = await supabase.from('order_items').delete().eq('comanda_id', currentComandaId);
+    if (e1) throw e1;
+    const { error: e2 } = await supabase.from('comandas').delete().eq('id', currentComandaId);
+    if (e2) throw e2;
+    toast('Comanda excluída.');
+    showView('view-comandas');
+  } catch (e) { toast('Não foi possível excluir: ' + e.message); }
 }
 /* ---------------- Impressão térmica Bluetooth (LT-8359) ---------------- */
 const THERMAL_SERVICES = [
@@ -1121,11 +1152,11 @@ function renderDetailItems() {
     else { const g = groups.get(k); g.quantity += it.quantity; g.ids.push(it.id); }
   });
   box.innerHTML = [...groups.values()].map((g) => {
-    const canEdit = g.status === 'aguardando';
+    const canEdit = g.status === 'aguardando' || g.station === 'nenhum';
     return `<div class="order-line">
       <div class="grow">
         <div style="font-weight:700;">${esc(g.product_name)}</div>
-        <div class="muted" style="font-size:12px;">${brl(g.price)} cada &bull; ${g.station === 'bar' ? 'Bar' : 'Cozinha'}</div>
+        <div class="muted" style="font-size:12px;">${brl(g.price)} cada &bull; ${g.station === 'bar' ? 'Bar' : g.station === 'cozinha' ? 'Cozinha' : 'Sem preparo'}</div>
         <span class="pill ${STATUS_CLASS[g.status]}">${STATUS_LABEL[g.status]}</span>
       </div>
       <div class="qty-ctl">
@@ -1143,7 +1174,7 @@ function renderDetailItems() {
 }
 async function changeQty(itemId, delta) {
   const item = currentComandaItems.find((i) => i.id === itemId);
-  if (!item || item.status !== 'aguardando') return;
+  if (!item || (item.status !== 'aguardando' && item.station !== 'nenhum')) return;
   try {
     const next = item.quantity + delta;
     if (next <= 0) {
@@ -1158,23 +1189,21 @@ let totemSearch = '';
 function renderTotem() {
   const q = stripAccents(totemSearch.trim().toLowerCase());
   const match = (p) => !q || stripAccents(p.name.toLowerCase()).includes(q);
-  const comida = products.filter((p) => p.type === 'comida' && match(p));
-  const bebida = products.filter((p) => p.type === 'bebida' && match(p));
   const mk = (p) => `<button class="totem-btn" data-product="${p.id}">
       <span class="nm">${esc(p.name)}</span>
       <span class="pr">${brl(p.price)}</span>
-      <span class="tag">${p.station === 'bar' ? 'Preparo: Bar' : 'Preparo: Cozinha'}</span>
+      <span class="tag">${stationLabel(p.station)}</span>
     </button>`;
-  $('totem-comida').innerHTML = comida.map(mk).join('') || `<p class="muted">${q ? 'Nenhum item com esse nome.' : 'Nenhum item de comida cadastrado.'}</p>`;
-  $('totem-bebida').innerHTML = bebida.map(mk).join('') || `<p class="muted">${q ? 'Nenhum item com esse nome.' : 'Nenhuma bebida cadastrada.'}</p>`;
-  if (!detailReadOnly) {
-    const showComida = !q || comida.length > 0;
-    const showBebida = !q || bebida.length > 0;
-    $('totem-title-comida').style.display = showComida ? '' : 'none';
-    $('totem-comida').style.display = showComida ? '' : 'none';
-    $('totem-title-bebida').style.display = showBebida ? '' : 'none';
-    $('totem-bebida').style.display = showBebida ? '' : 'none';
-  }
+  CATEGORIES.forEach((cat) => {
+    const items = products.filter((p) => p.type === cat && match(p));
+    $('totem-' + cat).innerHTML = items.map(mk).join('') ||
+      `<p class="muted">${q ? 'Nenhum item com esse nome.' : 'Nenhum item nesta categoria.'}</p>`;
+    if (!detailReadOnly) {
+      const show = !q || items.length > 0;
+      $('totem-title-' + cat).style.display = show ? '' : 'none';
+      $('totem-' + cat).style.display = show ? '' : 'none';
+    }
+  });
   document.querySelectorAll('.totem-btn').forEach((b) =>
     b.addEventListener('click', () => addItem(b.dataset.product)));
 }
@@ -1182,15 +1211,18 @@ $('totem-search').addEventListener('input', (e) => { totemSearch = e.target.valu
 async function addItem(productId) {
   const p = products.find((x) => x.id === productId);
   if (!p) return;
+  // Item sem preparo (categoria Outros) entra direto como entregue:
+  // não aparece em fila nenhuma e não gera notificação.
+  const status = p.station === 'nenhum' ? 'entregue' : 'aguardando';
   try {
-    // Se já existe o mesmo produto ainda aguardando, soma a quantidade.
-    const existing = currentComandaItems.find((i) => i.product_id === p.id && i.status === 'aguardando');
+    // Se já existe o mesmo produto no mesmo status, soma a quantidade.
+    const existing = currentComandaItems.find((i) => i.product_id === p.id && i.status === status);
     if (existing) {
       await supabase.from('order_items').update({ quantity: existing.quantity + 1 }).eq('id', existing.id);
     } else {
       const { error } = await supabase.from('order_items').insert({
         comanda_id: currentComandaId, product_id: p.id, product_name: p.name,
-        price: p.price, quantity: 1, station: p.station, status: 'aguardando'
+        price: p.price, quantity: 1, station: p.station, status
       });
       if (error) throw error;
     }
@@ -1440,6 +1472,8 @@ let comandaDayFilter = 'current';
 const DRINK_PREFIXES = ['Margarita', 'Caipirinha', 'Caipivodka', 'Caipiríssima', 'Mojito', 'Gin Tônica', 'Gin Nulla', 'Aperol Spritz', 'Cuba Libre', "Jack'n Coke", 'Kir Royale', 'Maracujack', 'Mimosa', 'Moscow Mule', 'Fireball', 'Negroni', 'Fresh Piña', 'Sunset Gin', 'Strawberry Gin', 'Limão Siciliano Gin', 'Pêssego c/ Melancia Gin', 'Smirnoff Verão', 'Arco Íris', 'Crepúsculo', 'Hurricane', 'Lagoa', 'Energy Gin'];
 function groupOf(name, type) {
   if (type === 'comida') return 'Comidas';
+  if (type === 'drink') return 'Drinks';
+  if (type === 'outros') return 'Outros';
   if (name.startsWith('Cachaça')) return 'Cachaças';
   if (name.startsWith('Vinho')) return 'Vinhos';
   if (name.startsWith('Whisky')) return 'Whiskies';
@@ -1505,13 +1539,13 @@ async function loadReports() {
       <div class="summary-line"><span>Comandas fechadas</span><span><b>${list.length}</b></span></div>
       <div class="summary-line"><span>Ticket médio</span><span>${brl(list.length ? revenue / list.length : 0)}</span></div>
       <div class="summary-line total"><span>Faturamento</span><span>${brl(revenue)}</span></div>`;
-    $('rep-by-type').innerHTML = rows(byType, (k) => k === 'comida' ? 'Comida' : 'Bebida');
+    $('rep-by-type').innerHTML = rows(byType, (k) => CATEGORY_LABEL[k] || k);
     $('rep-by-group').innerHTML = rows(byGroup);
     $('rep-top').innerHTML = Object.entries(top).sort((a, b) => b[1].qty - a[1].qty).slice(0, 10)
       .map(([k, v], i) => `<div class="summary-line"><span>${i + 1}. ${esc(k)} &bull; ${v.qty} un.</span><span>${brl(v.rev)}</span></div>`).join('')
       || '<p class="muted">Sem movimento no período.</p>';
     $('rep-by-pay').innerHTML = moneyRows(byPay);
-    $('rep-by-station').innerHTML = rows(byStation, (k) => k === 'cozinha' ? 'Cozinha' : k === 'bar' ? 'Bar' : k);
+    $('rep-by-station').innerHTML = rows(byStation, (k) => k === 'cozinha' ? 'Cozinha' : k === 'bar' ? 'Bar' : k === 'nenhum' ? 'Sem preparo' : k);
     $('rep-by-waiter').innerHTML = moneyRows(byWaiter);
   } catch (e) {
     $('rep-summary').innerHTML = `<div class="error">Não foi possível carregar os relatórios: ${esc(e.message)}</div>`;
@@ -1548,19 +1582,20 @@ async function loadCardapio() {
   const { data } = await supabase.from('products').select('*').order('name');
   const all = data || [];
   const row = (p) => `<div class="card row">
-      <div class="grow"><b>${esc(p.name)}</b><div class="muted" style="font-size:12px;">${brl(p.price)} &bull; ${p.station === 'bar' ? 'Preparo: Bar' : 'Preparo: Cozinha'}${p.active ? '' : ' &bull; inativo'}</div></div>
+      <div class="grow"><b>${esc(p.name)}</b><div class="muted" style="font-size:12px;">${brl(p.price)} &bull; ${stationLabel(p.station)}${p.active ? '' : ' &bull; inativo'}</div></div>
       <button class="btn-ghost small" data-edit="${p.id}">Editar</button>
       <button class="btn-ghost small" data-toggle="${p.id}">${p.active ? 'Desativar' : 'Ativar'}</button>
     </div>`;
-  $('products-comida').innerHTML = all.filter((p) => p.type === 'comida').map(row).join('') || '<p class="muted">Nenhum item de comida.</p>';
-  $('products-bebida').innerHTML = all.filter((p) => p.type === 'bebida').map(row).join('') || '<p class="muted">Nenhuma bebida.</p>';
+  CATEGORIES.forEach((cat) => {
+    $('products-' + cat).innerHTML = all.filter((p) => p.type === cat).map(row).join('') ||
+      '<p class="muted">Nenhum item nesta categoria.</p>';
+  });
   document.querySelectorAll('[data-edit]').forEach((b) => b.addEventListener('click', () => {
     const p = all.find((x) => x.id === b.dataset.edit);
     $('product-id').value = p.id;
     $('product-name').value = p.name;
     $('product-price').value = p.price;
     $('product-type').value = p.type;
-    $('product-station').value = p.station;
     $('product-form-title').textContent = 'Editar produto';
     $('btn-cancel-edit-product').classList.remove('hidden');
     window.scrollTo(0, 0);
@@ -1576,7 +1611,7 @@ async function saveProduct() {
   const name = $('product-name').value.trim();
   const price = Number(String($('product-price').value).replace(',', '.'));
   const type = $('product-type').value;
-  const station = $('product-station').value;
+  const station = STATION_OF[type] || 'bar';
   showError('product-error', '');
   if (!name) { showError('product-error', 'Informe o nome do produto.'); return; }
   if (!(price >= 0)) { showError('product-error', 'Informe um preço válido.'); return; }
@@ -1948,6 +1983,7 @@ $('btn-retake-photo').addEventListener('click', () => openCamera((data) => { if 
 $('btn-back-comandas').addEventListener('click', () => showView(detailReturnView));
 $('btn-print-check').addEventListener('click', printCheck);
 $('btn-print-thermal').addEventListener('click', printThermal);
+$('btn-delete-comanda').addEventListener('click', deleteComanda);
 $('btn-change-photo').addEventListener('click', changeComandaPhoto);
 $('btn-to-close').addEventListener('click', () => {
   closeComandaId = currentComandaId; closeFeePct = 10; closeDiscount = 0; closePayment = 'Pix';
