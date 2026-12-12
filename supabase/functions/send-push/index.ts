@@ -47,6 +47,10 @@ Deno.serve(async (req) => {
     let tag = "";
     if (payload.type === "INSERT") {
       const station = String(record.station || "");
+      // Item sem preparo (categoria Outros, station 'nenhum') não notifica ninguém.
+      if (station !== "cozinha" && station !== "bar") {
+        return Response.json({ ok: true, ignored: true });
+      }
       targetRoles = station === "cozinha" ? ["cozinha", "admin"] : ["bar", "admin"];
       title = station === "cozinha" ? "Novo pedido — Cozinha" : "Novo pedido — Bar";
       body = `${record.product_name} x${record.quantity}`;
