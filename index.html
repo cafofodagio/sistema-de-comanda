@@ -414,16 +414,16 @@
     </div>
     <h3 style="margin-bottom:6px;">Lançar item</h3>
     <input type="search" id="totem-search" placeholder="Procurar item por nome..." autocomplete="off" style="margin-bottom:4px;">
-    <h3 id="totem-title-comida">Comida</h3>
-    <div class="totem-grid" id="totem-comida"></div>
     <h3 id="totem-title-bebida">Bebida</h3>
     <div class="totem-grid" id="totem-bebida"></div>
-    <h3 id="totem-title-vinhos">Vinhos</h3>
-    <div class="totem-grid" id="totem-vinhos"></div>
+    <h3 id="totem-title-comida">Comida</h3>
+    <div class="totem-grid" id="totem-comida"></div>
     <h3 id="totem-title-drink">Drinks</h3>
     <div class="totem-grid" id="totem-drink"></div>
     <h3 id="totem-title-outros">Outros</h3>
     <div class="totem-grid" id="totem-outros"></div>
+    <h3 id="totem-title-vinhos">Vinhos</h3>
+    <div class="totem-grid" id="totem-vinhos"></div>
   </section>
 
   <!-- Fila de preparo (cozinha ou bar) -->
@@ -518,16 +518,16 @@
       <button class="btn secondary block mt8 hidden" id="btn-cancel-edit-product">Cancelar edição</button>
       <div class="error hidden" id="product-error"></div>
     </div>
-    <h3>Comida</h3>
-    <div id="products-comida"></div>
     <h3>Bebida</h3>
     <div id="products-bebida"></div>
-    <h3>Vinhos</h3>
-    <div id="products-vinhos"></div>
+    <h3>Comida</h3>
+    <div id="products-comida"></div>
     <h3>Drinks</h3>
     <div id="products-drink"></div>
     <h3>Outros</h3>
     <div id="products-outros"></div>
+    <h3>Vinhos</h3>
+    <div id="products-vinhos"></div>
   </section>
 
   <!-- Equipe -->
@@ -609,7 +609,7 @@ let refreshTimer = null;
 
 const $ = (id) => document.getElementById(id);
 const ROLE_LABEL = { admin: 'Administrador', garcom: 'Garçom', cozinha: 'Cozinha', bar: 'Bar', caixa: 'Caixa' };
-const CATEGORIES = ['comida', 'bebida', 'vinhos', 'drink', 'outros'];
+const CATEGORIES = ['bebida', 'comida', 'drink', 'outros', 'vinhos'];
 const CATEGORY_LABEL = { comida: 'Comida', bebida: 'Bebida', vinhos: 'Vinhos', drink: 'Drink', outros: 'Outros' };
 // A categoria define o preparo: comida vai pra cozinha, drink pro bar,
 // bebida, vinhos e outros não vão pra preparo nenhum (entram direto como entregues).
