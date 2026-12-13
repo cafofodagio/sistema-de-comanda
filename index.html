@@ -407,6 +407,7 @@
     <button class="btn secondary block mt8" id="btn-print-check">Imprimir conferência (PDF)</button>
     <button class="btn block mt8" id="btn-print-thermal">Imprimir na térmica</button>
     <button class="btn secondary block mt8 hidden" id="btn-delete-comanda" style="color:#e5484d;">Excluir comanda</button>
+    <button class="btn secondary block mt8 hidden" id="btn-reopen-comanda">Reabrir comanda</button>
     <div class="total-box">
       <div><div class="lbl">Total da comanda</div><div class="val" id="detail-total">R$ 0,00</div></div>
       <button class="btn" id="btn-to-close">Fechar conta</button>
@@ -417,6 +418,8 @@
     <div class="totem-grid" id="totem-comida"></div>
     <h3 id="totem-title-bebida">Bebida</h3>
     <div class="totem-grid" id="totem-bebida"></div>
+    <h3 id="totem-title-vinhos">Vinhos</h3>
+    <div class="totem-grid" id="totem-vinhos"></div>
     <h3 id="totem-title-drink">Drinks</h3>
     <div class="totem-grid" id="totem-drink"></div>
     <h3 id="totem-title-outros">Outros</h3>
@@ -504,8 +507,9 @@
       <input type="number" id="product-price" placeholder="5,00" min="0" step="0.01" inputmode="decimal">
       <label for="product-type">Categoria</label>
       <select id="product-type">
-        <option value="bebida">Bebida (preparo no bar)</option>
+        <option value="bebida">Bebida (sem preparo)</option>
         <option value="comida">Comida (preparo na cozinha)</option>
+        <option value="vinhos">Vinhos (sem preparo)</option>
         <option value="drink">Drink (preparo no bar)</option>
         <option value="outros">Outros (sem preparo)</option>
       </select>
@@ -518,6 +522,8 @@
     <div id="products-comida"></div>
     <h3>Bebida</h3>
     <div id="products-bebida"></div>
+    <h3>Vinhos</h3>
+    <div id="products-vinhos"></div>
     <h3>Drinks</h3>
     <div id="products-drink"></div>
     <h3>Outros</h3>
@@ -603,11 +609,11 @@ let refreshTimer = null;
 
 const $ = (id) => document.getElementById(id);
 const ROLE_LABEL = { admin: 'Administrador', garcom: 'Garçom', cozinha: 'Cozinha', bar: 'Bar', caixa: 'Caixa' };
-const CATEGORIES = ['comida', 'bebida', 'drink', 'outros'];
-const CATEGORY_LABEL = { comida: 'Comida', bebida: 'Bebida', drink: 'Drink', outros: 'Outros' };
-// A categoria define o preparo: comida vai pra cozinha, bebida e drink pro bar,
-// outros não vai pra preparo nenhum (entra direto como entregue).
-const STATION_OF = { comida: 'cozinha', bebida: 'bar', drink: 'bar', outros: 'nenhum' };
+const CATEGORIES = ['comida', 'bebida', 'vinhos', 'drink', 'outros'];
+const CATEGORY_LABEL = { comida: 'Comida', bebida: 'Bebida', vinhos: 'Vinhos', drink: 'Drink', outros: 'Outros' };
+// A categoria define o preparo: comida vai pra cozinha, drink pro bar,
+// bebida, vinhos e outros não vão pra preparo nenhum (entram direto como entregues).
+const STATION_OF = { comida: 'cozinha', bebida: 'nenhum', vinhos: 'nenhum', drink: 'bar', outros: 'nenhum' };
 const stationLabel = (st) => st === 'bar' ? 'Preparo: Bar' : st === 'cozinha' ? 'Preparo: Cozinha' : 'Sem preparo';
 function normalizeRoles(r) {
   if (Array.isArray(r)) return r.length ? r : ['garcom'];
@@ -905,7 +911,7 @@ async function loadComandaDetail() {
       .select('*').eq('comanda_id', currentComandaId).order('created_at', { ascending: true });
     currentComandaItems = items || [];
     currentComanda = c;
-    if (c.status === 'fechada') detailReadOnly = true;
+    detailReadOnly = c.status === 'fechada';
     $('detail-photo').src = c.photo_data || '';
     $('detail-photo').style.display = c.photo_data ? '' : 'none';
     $('detail-name').textContent = c.customer_name || 'Cliente';
@@ -916,7 +922,10 @@ async function loadComandaDetail() {
     $('btn-change-photo').style.display = detailReadOnly ? 'none' : '';
     // Excluir comanda: só administrador, e só comanda aberta (abertura errada/duplicada).
     $('btn-delete-comanda').classList.toggle('hidden', !(hasRole('admin') && c.status === 'aberta'));
+    // Reabrir comanda: administrador ou caixa, só comanda fechada (fechamento errado).
+    $('btn-reopen-comanda').classList.toggle('hidden', !((hasRole('admin') || hasRole('caixa')) && c.status === 'fechada'));
     ['totem-search', 'totem-title-comida', 'totem-comida', 'totem-title-bebida', 'totem-bebida',
+     'totem-title-vinhos', 'totem-vinhos',
      'totem-title-drink', 'totem-drink', 'totem-title-outros', 'totem-outros'].forEach((id) => { const el = $(id); if (el) el.style.display = detailReadOnly ? 'none' : ''; });
     renderDetailItems();
     if (detailReadOnly) {
@@ -954,6 +963,26 @@ async function deleteComanda() {
     toast('Comanda excluída.');
     showView('view-comandas');
   } catch (e) { toast('Não foi possível excluir: ' + e.message); }
+}
+// Reabrir comanda fechada por engano. Administrador ou caixa: volta a ficar
+// aberta com os mesmos itens, sai dos relatórios até ser fechada de novo,
+// e o fechamento (pagamento, taxa, desconto) é refeito no caixa.
+async function reopenComanda() {
+  if (!currentComanda || currentComanda.status !== 'fechada' || !(hasRole('admin') || hasRole('caixa'))) return;
+  const nome = currentComanda.customer_name || 'Cliente';
+  const mesa = currentComanda.table_label || '';
+  const ok = confirm(`Reabrir a comanda de ${nome}${mesa ? ' (' + mesa + ')' : ''}?\n\n` +
+    'Ela volta a ficar aberta com os mesmos itens, para lançar ou corrigir o que faltou. ' +
+    'O fechamento anterior (pagamento, taxa e desconto) é desfeito e ela só volta aos relatórios quando for fechada de novo.');
+  if (!ok) return;
+  try {
+    const { error } = await supabase.from('comandas').update({
+      status: 'aberta', closed_at: null, payment_method: null, service_fee_pct: null, discount: 0
+    }).eq('id', currentComandaId);
+    if (error) throw error;
+    toast('Comanda reaberta.');
+    await loadComandaDetail();
+  } catch (e) { toast('Não foi possível reabrir: ' + e.message); }
 }
 /* ---------------- Impressão térmica Bluetooth (LT-8359) ---------------- */
 const THERMAL_SERVICES = [
@@ -1015,12 +1044,12 @@ function buildThermalReceipt() {
   });
   line('------------------------');
   const subtotal = comandaTotal();
-  const feePct = Number(currentComanda.service_fee_pct || 10);
+  const feePct = printFeePct();
   const fee = subtotal * feePct / 100;
-  const discount = Number(currentComanda.discount || 0);
+  const discount = printDiscount();
   const total = subtotal + fee - discount;
   line(thermalLine('Subtotal', brl(subtotal)));
-  line(thermalLine(`Taxa (${feePct}%)`, brl(fee)));
+  if (feePct > 0) line(thermalLine(`Taxa (${feePct}%)`, brl(fee)));
   if (discount) line(thermalLine('Desconto', '- ' + brl(discount)));
   push(0x1B, 0x45, 0x01); line(thermalLine('TOTAL', brl(total))); push(0x1B, 0x45, 0x00);
   line('------------------------');
@@ -1098,12 +1127,26 @@ async function printThermal() {
 }
 
 /* ---------------- Impressão (conferência da comanda) ---------------- */
+// Taxa e desconto para impressão: numa comanda fechada valem os valores
+// salvos no fechamento (inclusive taxa 0 — sem linha de taxa no papel).
+// Numa comanda aberta, valem os escolhidos no caixa para esta comanda,
+// se o fechamento estiver em andamento; senão, o padrão (taxa 10%).
+function printFeePct() {
+  if (currentComanda.service_fee_pct != null) return Number(currentComanda.service_fee_pct);
+  if (closeComandaId && closeComandaId === currentComandaId) return closeFeePct;
+  return 10;
+}
+function printDiscount() {
+  if (currentComanda.status === 'fechada') return Number(currentComanda.discount || 0);
+  if (closeComandaId && closeComandaId === currentComandaId) return closeDiscount;
+  return Number(currentComanda.discount || 0);
+}
 function printCheck() {
   if (!currentComanda || !currentComandaItems.length) { toast('Comanda sem itens para imprimir.'); return; }
   const subtotal = comandaTotal();
-  const feePct = Number(currentComanda.service_fee_pct || 10);
+  const feePct = printFeePct();
   const fee = subtotal * feePct / 100;
-  const discount = Number(currentComanda.discount || 0);
+  const discount = printDiscount();
   const total = subtotal + fee - discount;
   const now = new Date().toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' });
   const groups = new Map();
@@ -1128,7 +1171,7 @@ function printCheck() {
     <hr>
     <table>
       <tr><td>Subtotal</td><td class="r">${brl(subtotal)}</td></tr>
-      <tr><td>Taxa de serviço (${feePct}%)</td><td class="r">${brl(fee)}</td></tr>
+      ${feePct > 0 ? `<tr><td>Taxa de serviço (${feePct}%)</td><td class="r">${brl(fee)}</td></tr>` : ''}
       ${discount ? `<tr><td>Desconto</td><td class="r">- ${brl(discount)}</td></tr>` : ''}
       <tr><td><b>TOTAL</b></td><td class="r"><b>${brl(total)}</b></td></tr>
     </table>
@@ -1211,7 +1254,7 @@ $('totem-search').addEventListener('input', (e) => { totemSearch = e.target.valu
 async function addItem(productId) {
   const p = products.find((x) => x.id === productId);
   if (!p) return;
-  // Item sem preparo (categoria Outros) entra direto como entregue:
+  // Item sem preparo (bebida, vinhos, outros) entra direto como entregue:
   // não aparece em fila nenhuma e não gera notificação.
   const status = p.station === 'nenhum' ? 'entregue' : 'aguardando';
   try {
@@ -1473,6 +1516,7 @@ const DRINK_PREFIXES = ['Margarita', 'Caipirinha', 'Caipivodka', 'Caipiríssima'
 function groupOf(name, type) {
   if (type === 'comida') return 'Comidas';
   if (type === 'drink') return 'Drinks';
+  if (type === 'vinhos') return 'Vinhos';
   if (type === 'outros') return 'Outros';
   if (name.startsWith('Cachaça')) return 'Cachaças';
   if (name.startsWith('Vinho')) return 'Vinhos';
@@ -1984,6 +2028,7 @@ $('btn-back-comandas').addEventListener('click', () => showView(detailReturnView
 $('btn-print-check').addEventListener('click', printCheck);
 $('btn-print-thermal').addEventListener('click', printThermal);
 $('btn-delete-comanda').addEventListener('click', deleteComanda);
+$('btn-reopen-comanda').addEventListener('click', reopenComanda);
 $('btn-change-photo').addEventListener('click', changeComandaPhoto);
 $('btn-to-close').addEventListener('click', () => {
   closeComandaId = currentComandaId; closeFeePct = 10; closeDiscount = 0; closePayment = 'Pix';
